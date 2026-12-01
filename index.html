@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f1730">
-<title>Banco de Clase</title>
+<title>Banco Escolar</title>
+<link rel="icon" href="mascota.png">
+<link rel="apple-touch-icon" href="mascota.png">
 <style>
 :root{--bg:#0f1730;--card:#1a2547;--card2:#223060;--txt:#eef1ff;--mut:#9aa6d1;--oro:#ffc83d;--ok:#2ecc8f;--mal:#ff5d6c;--pri:#5b7cff;--r:14px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -59,6 +61,10 @@ nav button.act{color:var(--oro);font-weight:700}
 .nivel{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--card2);color:var(--mut);margin-right:6px}
 .centro{text-align:center}
 .pulso{animation:p 1.4s infinite}@keyframes p{50%{opacity:.55}}
+label{display:block;margin:6px 0 2px}
+.marca{display:flex;align-items:center;gap:12px;margin:2px 0 10px}
+.marca img{width:56px;height:56px;border-radius:50%;flex:none}
+.hero{display:block;width:min(240px,70%);height:auto;margin:6px auto 14px;border-radius:22px}
 .oculto{display:none!important}
 </style>
 </head>
@@ -403,17 +409,17 @@ function vistaTab() {
   return { escanear: vistaEscanear, alumnos: vistaAlumnos, tienda: vistaTienda, historial: vistaHistorial, mas: vistaMas }[ui.tab]();
 }
 function vistaConfig() {
-  return '<main><h1>Banco de Clase</h1><p class="nota">Crea tu contraseña de docente. Solo tú podrás sumar, restar y registrar compras.</p>' +
+  return '<main><img class="hero" src="logo.webp" alt="Talemted Multilingual School · Banco Escolar" width="240" height="240"><h1 class="centro">Banco Escolar</h1><p class="nota">Crea tu contraseña de docente. Solo tú podrás sumar, restar y registrar compras.</p>' +
     '<form data-form="config"><input type="password" name="pw" placeholder="Contraseña (mínimo 6 caracteres)" autocomplete="new-password" required>' +
     '<input type="password" name="pw2" placeholder="Repite la contraseña" autocomplete="new-password" required><button class="pri">Crear y entrar</button></form></main>';
 }
 function vistaLogin() {
-  return '<main><h1>Banco de Clase</h1><form data-form="login"><input type="password" name="pw" placeholder="Contraseña" autocomplete="current-password" required><button class="pri">Entrar</button></form></main>';
+  return '<main><img class="hero" src="logo.webp" alt="Talemted Multilingual School · Banco Escolar" width="240" height="240"><h1 class="centro">Banco Escolar</h1><form data-form="login"><input type="password" name="pw" placeholder="Contraseña" autocomplete="current-password" required><button class="pri">Entrar</button></form></main>';
 }
 function vistaEscanear() {
   const pend = db.compras.filter(c => c.estado === 'pendiente').length;
   const total = db.alumnos.reduce((s, a) => s + cuenta(a.id).saldo, 0);
-  return '<h1>Escanear tarjeta</h1>' +
+  return '<div class="marca"><img src="mascota.png" alt="Mascota del Banco Escolar" width="56" height="56"><div><h1 style="margin:0">Banco Escolar</h1><div class="nota">Escanear tarjeta</div></div></div>' +
     '<button class="grande ' + (nfcCtl ? 'ok' : 'pri') + '" data-act="nfc">' + (nfcCtl ? 'Lector activo: acerca una tarjeta' : 'Activar lector NFC') + '</button>' +
     '<p class="nota centro">' + (nfcCtl ? 'Acerca la tarjeta a la parte trasera del teléfono.' : 'Toca el botón y luego acerca la tarjeta de un alumno.') + '</p>' +
     '<h2>Sin NFC</h2><form data-form="manual"><input name="q" placeholder="Código de tarjeta o nombre del alumno"><button>Buscar</button></form>' +
