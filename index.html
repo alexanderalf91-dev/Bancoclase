@@ -35,6 +35,26 @@ form{display:grid;gap:10px;margin:10px 0}
 .lista{display:grid;gap:8px}
 .fila-al{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;background:var(--card)}
 .fila-al small{display:block;color:var(--mut)}
+.al-row{display:flex;align-items:stretch;background:var(--card);border-radius:var(--r);overflow:hidden}
+.al-row.marcado{outline:2px solid var(--pri)}
+.asa{display:flex;align-items:center;justify-content:center;width:48px;flex:none;color:var(--mut);font-size:24px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.asa.chk{touch-action:auto;cursor:default;font-size:22px;color:var(--pri)}
+.al-main{flex:1;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;background:none;border-radius:0;padding:10px 14px 10px 0;min-height:56px}
+.al-main small{display:block;color:var(--mut)}
+.al-row.arrastrando{opacity:.35}
+.carpeta{margin:12px 0;border-radius:var(--r);border:2px solid transparent;padding:2px}
+.carpeta.objetivo{border-color:var(--oro);background:rgba(255,200,61,.08)}
+.cabeza{display:flex;align-items:center;gap:8px;padding:8px 4px;cursor:pointer;user-select:none;-webkit-user-select:none}
+.cabeza b{font-size:17px}
+.cuerpo{display:grid;gap:8px;padding-top:2px}
+.carpeta.cerrada .cuerpo{display:none}
+.carpeta.buscando .cuerpo{display:grid!important}
+.vacia{margin:4px 6px 8px}
+.fantasma{position:fixed;left:0;top:0;z-index:50;pointer-events:none;background:var(--pri);color:#fff;padding:10px 18px;border-radius:99px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+body.arrastrando-body{user-select:none;-webkit-user-select:none}
+.barra-sel{position:fixed;left:0;right:0;bottom:calc(60px + env(safe-area-inset-bottom));z-index:15;display:flex;gap:8px;align-items:center;padding:8px 12px;background:#0a1128;border-top:1px solid var(--card2)}
+.barra-sel b{flex:1}
+main.conbarra{padding-bottom:170px}
 .coin{color:var(--oro);font-weight:700;white-space:nowrap}
 .saldo{text-align:center;padding:18px 0 6px}
 .saldo .num{font-size:56px;font-weight:800;color:var(--oro);line-height:1}
@@ -103,20 +123,23 @@ const CATALOGO_INICIAL = [
 /* ---------- Datos ---------- */
 function datosIniciales() {
   return {
-    version: 1, auth: null, alumnos: [], movimientos: [], compras: [],
+    version: 1, auth: null, alumnos: [], movimientos: [], compras: [], grupos: [],
     catalogo: CATALOGO_INICIAL.map(([id, nivel, nombre, precio, regla, limiteMes]) => ({ id, nivel, nombre, precio, regla, limiteMes: limiteMes || 0, activo: true }))
   };
 }
 let db = cargar();
 function cargar() {
-  try { const r = localStorage.getItem(KEY); return r ? JSON.parse(r) : datosIniciales(); }
-  catch (e) { return datosIniciales(); }
+  try {
+    const r = localStorage.getItem(KEY); if (!r) return datosIniciales();
+    const d = JSON.parse(r); if (!Array.isArray(d.grupos)) d.grupos = []; return d;
+  } catch (e) { return datosIniciales(); }
 }
-function guardar() {
+// Las carpetas viven solo en este teléfono; no necesitan sincronizarse con la nube.
+function guardarLocal() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
   catch (e) { aviso('No se pudo guardar en este teléfono. Exporta un respaldo ya.'); }
-  programarNube();
 }
+function guardar() { guardarLocal(); programarNube(); }
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -214,6 +237,31 @@ function comprar(alumnoId, itemId) {
   addMov({ alumnoId, tipo: 'gasto', delta: -item.precio, motivo: 'Compra: ' + item.nombre, compraId: compra.id });
   guardar(); return null;
 }
+/* ---------- Carpetas de alumnos (una por grupo) ---------- */
+function crearGrupo(nombre) {
+  nombre = String(nombre || '').trim().slice(0, 40);
+  if (!nombre) return { err: 'Escribe el nombre de la carpeta.' };
+  if (db.grupos.some(g => g.nombre.toLowerCase() === nombre.toLowerCase())) return { err: 'Ya existe una carpeta con ese nombre.' };
+  const grupo = { id: 'g' + uid(), nombre, cerrada: false };
+  db.grupos.push(grupo); guardarLocal(); return { grupo };
+}
+function renombrarGrupo(id, nombre) {
+  const g = db.grupos.find(x => x.id === id); if (!g) return 'No se encontró la carpeta.';
+  nombre = String(nombre || '').trim().slice(0, 40); if (!nombre) return 'Escribe el nombre de la carpeta.';
+  if (db.grupos.some(x => x.id !== id && x.nombre.toLowerCase() === nombre.toLowerCase())) return 'Ya existe una carpeta con ese nombre.';
+  g.nombre = nombre; guardarLocal(); return null;
+}
+function eliminarGrupo(id) {
+  const n = db.grupos.findIndex(x => x.id === id); if (n < 0) return 'No se encontró la carpeta.';
+  db.alumnos.forEach(a => { if (a.grupoId === id) a.grupoId = null; });
+  db.grupos.splice(n, 1); guardarLocal(); return null;
+}
+function moverAlumnos(ids, grupoId) {
+  if (grupoId && !db.grupos.some(g => g.id === grupoId)) return 'La carpeta no existe.';
+  for (const id of ids) { const a = alumnoPor(id); if (a) a.grupoId = grupoId || null; }
+  guardarLocal(); return null;
+}
+
 /* ---------- Recompensas propias de cada maestro ---------- */
 const NIVELES = ['Bronce', 'Plata', 'Oro', 'Especial'];
 function validarItem(d) {
@@ -260,7 +308,7 @@ async function nubeLogin(email, pw) {
   const r = await fetch(CFG.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: pw }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error_description || j.msg || 'No se pudo iniciar sesión en la nube.');
-  nube.sesion = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + Math.max(60, (j.expires_in || 3600) - 60) * 1000, email };
+  nube.sesion = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + Math.max(60, (j.expires_in || 3600) - 60) * 1000, email, uid: j.user && j.user.id };
   guardarSesionNube(nube.sesion);
 }
 async function tokenNube() {
@@ -269,7 +317,7 @@ async function tokenNube() {
   const r = await fetch(CFG.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { nube.sesion = null; guardarSesionNube(null); throw new Error('La sesión de la nube venció. Vuelve a conectarte en Más.'); }
-  nube.sesion = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + Math.max(60, (j.expires_in || 3600) - 60) * 1000, email: s.email };
+  nube.sesion = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + Math.max(60, (j.expires_in || 3600) - 60) * 1000, email: s.email, uid: (j.user && j.user.id) || s.uid };
   guardarSesionNube(nube.sesion); return nube.sesion.access;
 }
 function snapshotNube() {
@@ -288,12 +336,16 @@ function snapshotNube() {
 async function enviarNube() {
   const tk = await tokenNube();
   const h = { apikey: CFG.key, Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' };
-  const { filas, tienda } = snapshotNube();
+  // Cada maestro envía y borra SOLO lo suyo: todo va marcado con su identificador de usuario.
+  const uid = nube.sesion && nube.sesion.uid;
+  if (!uid) { nube.sesion = null; guardarSesionNube(null); throw new Error('Vuelve a conectarte a la nube en Más (el sistema se actualizó).'); }
+  const { filas: base, tienda } = snapshotNube();
+  const filas = base.map(f => Object.assign({ docente: uid }, f));
   const ok = async (r, que) => { if (!r.ok) { let t = ''; try { t = (await r.json()).message || ''; } catch (e) { } throw new Error(que + ' (' + r.status + ') ' + t); } };
   if (filas.length) await ok(await fetch(CFG.url + '/rest/v1/cuentas?on_conflict=codigo', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(filas) }), 'No se pudieron enviar las cuentas');
-  const filtro = filas.length ? 'codigo=not.in.(' + filas.map(f => f.codigo).join(',') + ')' : 'codigo=neq.-';
+  const filtro = (filas.length ? 'codigo=not.in.(' + filas.map(f => f.codigo).join(',') + ')' : 'codigo=neq.-') + '&docente=eq.' + encodeURIComponent(uid);
   await ok(await fetch(CFG.url + '/rest/v1/cuentas?' + filtro, { method: 'DELETE', headers: { ...h, Prefer: 'return=minimal' } }), 'No se pudo limpiar la nube');
-  await ok(await fetch(CFG.url + '/rest/v1/tienda?on_conflict=id', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ id: 1, items: tienda, actualizado: new Date().toISOString() }]) }), 'No se pudo enviar la tienda');
+  await ok(await fetch(CFG.url + '/rest/v1/tienda?on_conflict=docente', { method: 'POST', headers: { ...h, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ docente: uid, items: tienda, actualizado: new Date().toISOString() }]) }), 'No se pudo enviar la tienda');
 }
 function programarNube() {
   if (!nubeLista() || !nube.sesion) return;
@@ -359,9 +411,10 @@ function alLeerTarjeta(id, codigo) {
   if (!id && !codigo) { aviso('La tarjeta no entregó un código. Prueba con otra.'); return; }
   if (scanMode.tipo === 'vincular') { if (id) asignarTarjeta(scanMode.alumnoId, id); return; }
   if (modalAbierto) return;
-  const a = (id && db.alumnos.find(x => x.tarjeta === id)) || (codigo && db.alumnos.find(x => x.codigo === codigo));
+  // El enlace grabado en la tarjeta manda sobre el vínculo guardado: así se corrige una tarjeta asignada por error.
+  const a = (codigo && db.alumnos.find(x => x.codigo === codigo)) || (id && db.alumnos.find(x => x.tarjeta === id));
   if (a) {
-    if (!a.tarjeta && id) { a.tarjeta = id; guardar(); }
+    if (id && a.tarjeta !== id) { db.alumnos.forEach(x => { if (x.tarjeta === id) x.tarjeta = null; }); a.tarjeta = id; guardar(); }
     ui.alumnoId = a.id; render(); window.scrollTo(0, 0);
   } else modalTarjetaNueva(id);
 }
@@ -392,7 +445,7 @@ function asignarTarjeta(alumnoId, id) {
 }
 
 /* ---------- Interfaz ---------- */
-const ui = { tab: 'escanear', alumnoId: null };
+const ui = { tab: 'escanear', alumnoId: null, q: '', sel: null, sinCerrada: false };
 function abrirModal(html) { modalAbierto = true; $('#modal').innerHTML = '<div class="velo"><div class="hoja">' + html + '</div></div>'; }
 function cerrarModal() { if (escCtl) { escCtl.abort(); escCtl = null; } modalAbierto = false; $('#modal').innerHTML = ''; if (scanMode.tipo === 'vincular') scanMode = { tipo: 'buscar' }; }
 
@@ -400,7 +453,12 @@ function render() {
   const raiz = $('#app');
   if (!db.auth) { raiz.innerHTML = bannerAlmacen() + vistaConfig(); return; }
   if (!sesion()) { raiz.innerHTML = bannerAlmacen() + vistaLogin(); return; }
-  raiz.innerHTML = bannerAlmacen() + '<main>' + (ui.alumnoId ? vistaFicha() : vistaTab()) + '</main>' + (ui.alumnoId ? '' : nav());
+  raiz.innerHTML = bannerAlmacen() + '<main' + (ui.sel && !ui.alumnoId && ui.tab === 'alumnos' ? ' class="conbarra"' : '') + '>' + (ui.alumnoId ? vistaFicha() : vistaTab()) + '</main>' + (ui.alumnoId ? '' : nav() + barraSel());
+  if ($('#listaAl')) filtrarAlumnos(ui.q || '');
+}
+function barraSel() {
+  if (ui.tab !== 'alumnos' || !ui.sel) return '';
+  return '<div class="barra-sel"><b>' + ui.sel.size + ' seleccionados</b><button class="mini" data-act="selTodos">Todos</button><button class="pri mini" data-act="moverSel">Mover</button><button class="mini" data-act="cancelarSel">Cancelar</button></div>';
 }
 function nav() {
   const t = [['escanear', 'Escanear'], ['alumnos', 'Alumnos'], ['tienda', 'Tienda'], ['historial', 'Historial'], ['mas', 'Más']];
@@ -426,21 +484,44 @@ function vistaEscanear() {
     '<h2>Sin NFC</h2><form data-form="manual"><input name="q" placeholder="Código de tarjeta o nombre del alumno"><button>Buscar</button></form>' +
     '<p class="nota centro estadoNube" style="margin-top:14px">' + esc(textoNube()) + '</p><h2>Resumen</h2><div class="tres"><div><b>' + db.alumnos.length + '</b><span>alumnos</span></div><div><b>' + fmt(total) + '</b><span>monedas</span></div><div><b>' + pend + '</b><span>por canjear</span></div></div>';
 }
+function filaAlumno(a) {
+  const sel = ui.sel, marcado = sel && sel.has(a.id);
+  return '<div class="al-row' + (marcado ? ' marcado' : '') + '" data-alid="' + a.id + '" data-n="' + esc(a.nombre.toLowerCase()) + '">' +
+    (sel ? '<span class="asa chk">' + (marcado ? '☑' : '☐') + '</span>' : '<span class="asa" data-arrastrar="' + a.id + '" title="Arrastra a una carpeta" aria-label="Arrastrar a una carpeta">⠿</span>') +
+    '<button class="al-main" data-act="' + (sel ? 'alternarSel' : 'abrir') + '" data-id="' + a.id + '"><span>' + esc(a.nombre) +
+    '<small>' + (a.activo ? (a.tarjeta ? 'Con tarjeta' : 'Sin tarjeta') : 'De baja') + '</small></span><span class="coin">' + fmt(cuenta(a.id).saldo) + '</span></button></div>';
+}
 function vistaAlumnos() {
-  const lista = db.alumnos.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const orden = (x, y) => x.nombre.localeCompare(y.nombre, 'es', { numeric: true });
+  const grupos = db.grupos.slice().sort(orden);
+  const ids = new Set(grupos.map(g => g.id));
+  const por = { '': [] }; grupos.forEach(g => { por[g.id] = []; });
+  db.alumnos.slice().sort(orden).forEach(a => por[ids.has(a.grupoId) ? a.grupoId : ''].push(a));
   const sinT = db.alumnos.filter(a => !a.tarjeta && a.activo).length;
-  return '<h1>Alumnos</h1><button class="pri" style="width:100%" data-act="agregarAlumnos">Agregar alumnos</button>' +
+  const seccion = (id, titulo, cerrada, esGrupo) => {
+    const lista = por[id];
+    return '<div class="carpeta' + (cerrada ? ' cerrada' : '') + '" data-drop="' + id + '"><div class="cabeza" data-act="toggleCarpeta" data-id="' + id + '"><span>' + (cerrada ? '▸' : '▾') + '</span><b>📁 ' + esc(titulo) + '</b><span class="nota">' + lista.length + '</span><span style="flex:1"></span>' +
+      (esGrupo ? '<button class="mini" data-act="menuCarpeta" data-id="' + id + '" aria-label="Opciones de la carpeta">⋯</button>' : '') + '</div>' +
+      '<div class="cuerpo">' + (lista.length ? lista.map(filaAlumno).join('') : '<p class="nota vacia">' + (esGrupo ? 'Carpeta vacía. Arrastra alumnos aquí.' : 'Sin alumnos.') + '</p>') + '</div></div>';
+  };
+  let h = '<h1>Alumnos</h1><div class="fila"><button class="pri" data-act="agregarAlumnos">Agregar alumnos</button><button data-act="nuevaCarpeta">+ Carpeta</button></div>' +
+    '<div class="fila" style="margin-top:8px"><button data-act="seleccionar">' + (ui.sel ? 'Salir de la selección' : 'Seleccionar varios') + '</button></div>' +
     (sinT ? '<p class="nota">' + sinT + ' sin tarjeta vinculada.</p>' : '') +
-    '<input id="buscar" placeholder="Buscar por nombre" style="margin:12px 0"><div class="lista" id="listaAl">' +
-    (lista.length ? lista.map(a => '<button class="fila-al" data-act="abrir" data-id="' + a.id + '" data-n="' + esc(a.nombre.toLowerCase()) + '"><span>' + esc(a.nombre) +
-      '<small>' + (a.activo ? (a.tarjeta ? 'Con tarjeta' : 'Sin tarjeta') : 'De baja') + '</small></span><span class="coin">' + fmt(cuenta(a.id).saldo) + '</span></button>').join('') : '<p class="nota">Aún no hay alumnos. Toca "Agregar alumnos".</p>') + '</div>';
+    '<input id="buscar" placeholder="Buscar por nombre" value="' + esc(ui.q || '') + '" style="margin:12px 0"><div id="listaAl">';
+  if (!db.alumnos.length && !grupos.length) h += '<p class="nota">Aún no hay alumnos. Toca "Agregar alumnos".</p>';
+  else {
+    for (const g of grupos) h += seccion(g.id, g.nombre, !!g.cerrada, true);
+    h += seccion('', grupos.length ? 'Sin carpeta' : 'Todos los alumnos', ui.sinCerrada, false);
+    if (!grupos.length) h += '<p class="nota">Toca "+ Carpeta" para organizar a tus alumnos por grupo. Para cambiar a un alumno de carpeta, arrastra su ícono ⠿ hasta ella.</p>';
+  }
+  return h + '</div>';
 }
 function vistaFicha() {
   const a = alumnoPor(ui.alumnoId); if (!a) { ui.alumnoId = null; return vistaTab(); }
   const c = cuenta(a.id);
   const pend = db.compras.filter(x => x.alumnoId === a.id && x.estado === 'pendiente');
   return '<div class="top"><button data-act="cerrarFicha">←</button><h1>' + esc(a.nombre) + '</h1><button data-act="menuAlumno">⋯</button></div>' +
-    (a.activo ? '' : '<p class="nota">Alumno dado de baja.</p>') +
+    (a.activo ? '' : '<p class="nota">Alumno dado de baja.</p>') + (db.grupos.some(g => g.id === a.grupoId) ? '<p class="nota" style="margin:0 0 4px">📁 ' + esc(db.grupos.find(g => g.id === a.grupoId).nombre) + '</p>' : '') +
     '<div class="saldo"><div class="num">' + fmt(c.saldo) + '</div><div class="nota">monedas</div></div>' +
     '<div class="tres"><div><b class="pos">' + fmt(c.ganado) + '</b><span>ganado</span></div><div><b class="neg">' + fmt(c.perdido) + '</b><span>perdido</span></div><div><b>' + fmt(c.gastado) + '</b><span>gastado</span></div></div>' +
     '<div class="acciones"><button class="ok" data-act="sumar">+ Sumar</button><button class="mal" data-act="restar">− Restar</button><button class="oro" data-act="comprar">Comprar en la tienda</button></div>' +
@@ -516,15 +597,31 @@ function modalItem(id) {
     '<div class="fila"><button type="button" data-act="cerrarModal">Cancelar</button><button class="pri">Guardar</button></div></form>' +
     (id ? (tieneCompras ? '<p class="nota">Esta recompensa ya tiene compras, así que no se puede eliminar. Puedes desactivarla.</p>' : '<button class="mal" style="width:100%;margin-top:6px" data-act="eliminarItem" data-id="' + esc(id) + '">Eliminar recompensa</button>') : ''));
 }
-function modalAgregar() {
+let moverIds = [];
+const ordenGrupos = () => db.grupos.slice().sort((x, y) => x.nombre.localeCompare(y.nombre, 'es', { numeric: true }));
+function modalMover(ids) {
+  moverIds = ids;
+  abrirModal('<h1>Mover a carpeta</h1><p class="nota">' + ids.length + (ids.length === 1 ? ' alumno' : ' alumnos') + '</p><div class="lista">' +
+    ordenGrupos().map(g => '<button class="fila-al" data-act="moverA" data-id="' + esc(g.id) + '">📁 ' + esc(g.nombre) + '</button>').join('') +
+    '<button class="fila-al" data-act="moverA" data-id="">Sin carpeta</button><button class="pri" data-act="moverNueva">+ Nueva carpeta…</button><button data-act="cerrarModal">Cancelar</button></div>');
+}
+function modalMenuCarpeta(id) {
+  const g = db.grupos.find(x => x.id === id); if (!g) return;
+  abrirModal('<h1>📁 ' + esc(g.nombre) + '</h1><div class="lista"><button class="pri" data-act="agregarEnCarpeta" data-id="' + esc(id) + '">Agregar alumnos aquí</button>' +
+    '<button data-act="renombrarCarpeta" data-id="' + esc(id) + '">Cambiar nombre</button><button class="mal" data-act="eliminarCarpeta" data-id="' + esc(id) + '">Eliminar carpeta</button><button data-act="cerrarModal">Cerrar</button></div>');
+}
+function modalAgregar(grupoId) {
+  const gs = ordenGrupos();
   abrirModal('<h1>Agregar alumnos</h1><p class="nota">Escribe un nombre o apodo por línea. Puedes pegar la lista completa del grupo.</p>' +
+    (gs.length ? '<label class="nota">Carpeta</label><select id="fGrupo"><option value="">Sin carpeta</option>' + gs.map(g => '<option value="' + esc(g.id) + '"' + (g.id === grupoId ? ' selected' : '') + '>' + esc(g.nombre) + '</option>').join('') + '</select>' : '') +
     '<textarea id="fNombres" placeholder="Ana&#10;Luis&#10;Sofía"></textarea><div class="fila" style="margin-top:14px"><button data-act="cerrarModal">Cancelar</button><button class="pri" data-act="guardarAlumnos">Guardar</button></div>');
 }
 function modalMenuAlumno() {
   const a = alumnoPor(ui.alumnoId); if (!a) return;
   abrirModal('<h1>' + esc(a.nombre) + '</h1><div class="lista"><button class="pri" data-act="escribir">Grabar enlace en la tarjeta</button>' +
     '<button data-act="copiarEnlace">Copiar enlace del alumno</button><button data-act="vincular">' + (a.tarjeta ? 'Cambiar tarjeta ya grabada' : 'Vincular tarjeta ya grabada') + '</button>' +
-    '<button data-act="editarNombre">Editar nombre</button><button data-act="regenerar">Cambiar código de acceso</button>' +
+    (a.tarjeta ? '<button data-act="desvincular">Quitar la tarjeta de este alumno</button>' : '') +
+    '<button data-act="moverUno">Mover a carpeta</button><button data-act="editarNombre">Editar nombre</button><button data-act="regenerar">Cambiar código de acceso</button>' +
     '<button data-act="bajaAlumno">' + (a.activo ? 'Dar de baja' : 'Reactivar') + '</button><button data-act="cerrarModal">Cerrar</button></div>');
 }
 function modalVincular() {
@@ -562,7 +659,47 @@ function actualizarSeleccion(contenedor, boton) {
   document.querySelectorAll(contenedor + ' button').forEach(b => b.classList.remove('sel')); boton.classList.add('sel');
 }
 const A = {
-  tab: d => { ui.tab = d.tab; render(); window.scrollTo(0, 0); },
+  tab: d => { ui.tab = d.tab; ui.sel = null; render(); window.scrollTo(0, 0); },
+  nuevaCarpeta: () => {
+    const n = prompt('Nombre de la carpeta (por ejemplo, 3° A)'); if (n === null) return;
+    const r = crearGrupo(n); if (r.err) { aviso(r.err); return; }
+    render(); aviso('Carpeta creada.');
+  },
+  toggleCarpeta: d => {
+    if (!d.id) ui.sinCerrada = !ui.sinCerrada;
+    else { const g = db.grupos.find(x => x.id === d.id); if (g) { g.cerrada = !g.cerrada; guardarLocal(); } }
+    render();
+  },
+  menuCarpeta: d => modalMenuCarpeta(d.id),
+  renombrarCarpeta: d => {
+    const g = db.grupos.find(x => x.id === d.id); if (!g) return;
+    const n = prompt('Nuevo nombre de la carpeta', g.nombre); if (n === null) return;
+    const e = renombrarGrupo(d.id, n); if (e) { aviso(e); return; }
+    cerrarModal(); render();
+  },
+  eliminarCarpeta: d => {
+    const g = db.grupos.find(x => x.id === d.id); if (!g) return;
+    if (!confirm('¿Eliminar la carpeta "' + g.nombre + '"? Los alumnos no se borran: pasan a "Sin carpeta".')) return;
+    eliminarGrupo(d.id); cerrarModal(); render(); aviso('Carpeta eliminada.');
+  },
+  agregarEnCarpeta: d => { cerrarModal(); modalAgregar(d.id); },
+  seleccionar: () => { ui.sel = ui.sel ? null : new Set(); render(); },
+  alternarSel: d => { if (!ui.sel) return; if (ui.sel.has(d.id)) ui.sel.delete(d.id); else ui.sel.add(d.id); render(); },
+  selTodos: () => { if (!ui.sel) return; document.querySelectorAll('#listaAl [data-alid]:not(.oculto)').forEach(r => ui.sel.add(r.dataset.alid)); render(); },
+  cancelarSel: () => { ui.sel = null; render(); },
+  moverSel: () => { if (!ui.sel || !ui.sel.size) { aviso('Selecciona al menos un alumno.'); return; } modalMover([...ui.sel]); },
+  moverUno: () => { cerrarModal(); modalMover([ui.alumnoId]); },
+  moverA: d => {
+    const e = moverAlumnos(moverIds, d.id || null); if (e) { aviso(e); return; }
+    const g = db.grupos.find(x => x.id === d.id), n = moverIds.length;
+    cerrarModal(); ui.sel = null; render(); aviso(n + (n === 1 ? ' alumno movido a ' : ' alumnos movidos a ') + (g ? '"' + g.nombre + '"' : '"Sin carpeta"') + '.');
+  },
+  moverNueva: () => {
+    const n = prompt('Nombre de la carpeta nueva'); if (n === null) return;
+    const r = crearGrupo(n); if (r.err) { aviso(r.err); return; }
+    moverAlumnos(moverIds, r.grupo.id); const c = moverIds.length;
+    cerrarModal(); ui.sel = null; render(); aviso(c + (c === 1 ? ' alumno movido a ' : ' alumnos movidos a ') + '"' + r.grupo.nombre + '".');
+  },
   nfc: async () => { if (await activarNFC()) { scanMode = { tipo: 'buscar' }; render(); } },
   abrir: d => { ui.alumnoId = d.id; render(); window.scrollTo(0, 0); },
   cerrarFicha: () => { ui.alumnoId = null; render(); },
@@ -593,7 +730,8 @@ const A = {
   guardarAlumnos: () => {
     const nombres = $('#fNombres').value.split('\n').map(s => s.trim()).filter(Boolean);
     if (!nombres.length) { aviso('Escribe al menos un nombre.'); return; }
-    for (const n of nombres) db.alumnos.push({ id: uid(), nombre: n.slice(0, 60), tarjeta: null, codigo: codigoAcceso(), activo: true, creado: Date.now() });
+    const gid = ($('#fGrupo') && $('#fGrupo').value) || null;
+    for (const n of nombres) db.alumnos.push({ id: uid(), nombre: n.slice(0, 60), tarjeta: null, codigo: codigoAcceso(), activo: true, creado: Date.now(), grupoId: gid });
     guardar(); cerrarModal(); render(); aviso(nombres.length + ' alumno(s) agregado(s).');
   },
   menuAlumno: () => modalMenuAlumno(),
@@ -602,6 +740,11 @@ const A = {
     if (n && n.trim()) { a.nombre = n.trim().slice(0, 60); guardar(); cerrarModal(); render(); }
   },
   vincular: () => modalVincular(),
+  desvincular: () => {
+    const a = alumnoPor(ui.alumnoId); if (!a || !a.tarjeta) return;
+    if (!confirm('¿Quitar la tarjeta de ' + a.nombre + '? Su cuenta y sus monedas no cambian. Si la tarjeta tiene grabado su enlace, vuelve a grabarla para el alumno correcto.')) return;
+    a.tarjeta = null; guardar(); cerrarModal(); render(); aviso('Tarjeta quitada.');
+  },
   escribir: () => { const id = ui.alumnoId; cerrarModal(); escribirTarjeta(id); },
   copiarEnlace: async () => {
     const a = alumnoPor(ui.alumnoId); const url = urlAlumno(a);
@@ -662,7 +805,7 @@ const FORMAS = {
     const porNombre = db.alumnos.filter(a => a.nombre.toLowerCase().includes(q.toLowerCase()));
     const hallado = porTarjeta || (porNombre.length === 1 ? porNombre[0] : null);
     if (hallado) { ui.alumnoId = hallado.id; render(); window.scrollTo(0, 0); }
-    else if (porNombre.length) { ui.tab = 'alumnos'; render(); const b = $('#buscar'); if (b) { b.value = q; filtrarAlumnos(q); } }
+    else if (porNombre.length) { ui.tab = 'alumnos'; ui.q = q; render(); }
     else aviso('No se encontró ningún alumno.');
   },
   item: f => {
@@ -679,8 +822,64 @@ const FORMAS = {
   vincularManual: f => { const id = normId(f.codigo.value); if (id) asignarTarjeta(scanMode.alumnoId, id); }
 };
 function filtrarAlumnos(q) {
-  const t = q.trim().toLowerCase();
-  document.querySelectorAll('#listaAl [data-n]').forEach(b => b.classList.toggle('oculto', t && !b.dataset.n.includes(t)));
+  const t = String(q || '').trim().toLowerCase(); ui.q = q || '';
+  document.querySelectorAll('#listaAl [data-n]').forEach(b => b.classList.toggle('oculto', !!t && !b.dataset.n.includes(t)));
+  document.querySelectorAll('#listaAl .carpeta').forEach(c => {
+    const hay = [...c.querySelectorAll('[data-n]')].some(b => !b.classList.contains('oculto'));
+    c.classList.toggle('buscando', !!t); c.classList.toggle('oculto', !!t && !hay);
+  });
+}
+
+/* ---------- Arrastrar alumnos a carpetas (con el dedo o con el mouse) ---------- */
+let drag = null;
+function arrastreInicio(e) {
+  const h = e.target.closest && e.target.closest('[data-arrastrar]');
+  if (!h || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  e.preventDefault();
+  drag = { id: h.dataset.arrastrar, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, activo: false, fantasma: null, objetivo: null, fila: h.closest('[data-alid]'), loop: null };
+}
+function arrastreActivar() {
+  const a = alumnoPor(drag.id); if (!a) { drag = null; return; }
+  const g = document.createElement('div'); g.className = 'fantasma'; g.textContent = a.nombre; document.body.appendChild(g);
+  drag.fantasma = g; drag.activo = true;
+  if (drag.fila) drag.fila.classList.add('arrastrando');
+  document.body.classList.add('arrastrando-body');
+  drag.loop = setInterval(arrastreLoop, 16);
+}
+function arrastrePintar() {
+  drag.fantasma.style.transform = 'translate(' + (drag.x + 14) + 'px,' + (drag.y - 26) + 'px)';
+  const el = document.elementFromPoint(drag.x, drag.y);
+  const z = el && el.closest ? el.closest('[data-drop]') : null;
+  if (z !== drag.objetivo) { if (drag.objetivo) drag.objetivo.classList.remove('objetivo'); if (z) z.classList.add('objetivo'); drag.objetivo = z; }
+}
+function arrastreLoop() {
+  if (!drag || !drag.activo) return;
+  if (drag.y < 110) window.scrollBy(0, -14); else if (drag.y > window.innerHeight - 150) window.scrollBy(0, 14);
+  arrastrePintar();
+}
+function arrastreMover(e) {
+  if (!drag) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (!drag.activo) { if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 8) return; arrastreActivar(); if (!drag) return; }
+  e.preventDefault(); arrastrePintar();
+}
+function arrastreLimpiar() {
+  if (!drag) return;
+  clearInterval(drag.loop);
+  if (drag.fantasma) drag.fantasma.remove();
+  if (drag.fila) drag.fila.classList.remove('arrastrando');
+  if (drag.objetivo) drag.objetivo.classList.remove('objetivo');
+  document.body.classList.remove('arrastrando-body');
+  drag = null;
+}
+function arrastreFin() {
+  if (!drag) return;
+  const destino = drag.activo && drag.objetivo ? drag.objetivo.dataset.drop : undefined, id = drag.id;
+  arrastreLimpiar();
+  if (destino === undefined) return;
+  const err = moverAlumnos([id], destino || null); if (err) { aviso(err); return; }
+  const g = db.grupos.find(x => x.id === destino);
+  render(); aviso(alumnoPor(id).nombre + ' → ' + (g ? g.nombre : 'Sin carpeta'));
 }
 function iniciar() {
   document.addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (t && A[t.dataset.act]) A[t.dataset.act](t.dataset, t); });
@@ -689,11 +888,16 @@ function iniciar() {
     if (FORMAS[f]) Promise.resolve().then(() => FORMAS[f](e.target)).catch(err => aviso('Error: ' + (err && err.message ? err.message : err)));
   });
   document.addEventListener('input', e => { if (e.target.id === 'buscar') filtrarAlumnos(e.target.value); });
+  document.addEventListener('pointerdown', arrastreInicio);
+  document.addEventListener('pointermove', arrastreMover, { passive: false });
+  document.addEventListener('pointerup', arrastreFin);
+  document.addEventListener('pointercancel', arrastreLimpiar);
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-arrastrar]')) e.preventDefault(); });
   window.addEventListener('online', () => { if (nube.sesion) programarNube(); });
   nube.sesion = leerSesionNube(); if (nube.sesion) programarNube();
   render();
 }
-if (typeof window === 'undefined') globalThis.__api = { FORMAS, guardarItem, eliminarItem, validarItem, sesion, render, nube, snapshotNube, enviarNube, nubeLogin, sincronizar, codigoDeMensaje, alLeerTarjeta, urlAlumno, db: () => db, reset: () => { db = datosIniciales(); }, addMov, cuenta, registrar, deshacerMov, comprar, canjear, motivoNoCompra, csvMovimientos, uid };
+if (typeof window === 'undefined') globalThis.__api = { FORMAS, crearGrupo, renombrarGrupo, eliminarGrupo, moverAlumnos, guardarItem, eliminarItem, validarItem, sesion, render, nube, snapshotNube, enviarNube, nubeLogin, sincronizar, codigoDeMensaje, alLeerTarjeta, urlAlumno, db: () => db, reset: () => { db = datosIniciales(); }, addMov, cuenta, registrar, deshacerMov, comprar, canjear, motivoNoCompra, csvMovimientos, uid };
 else iniciar();
 </script>
 </body>
