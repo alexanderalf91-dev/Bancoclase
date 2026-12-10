@@ -48,6 +48,11 @@ form{display:grid;gap:10px;margin:18px 0}
 .hero{display:block;width:min(240px,70%);height:auto;margin:0 auto 14px;border-radius:22px}
 .hero.chico{width:140px;margin-bottom:6px}
 h1.titulo{text-align:center}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin:18px -16px 0;padding:0 16px 4px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;min-height:42px;padding:8px 16px;background:var(--card);color:var(--mut);border-radius:99px;font-weight:600}
+.tabs button.act{background:var(--pri);color:#fff}
+.mov .monto small{font-weight:400}
 </style>
 </head>
 <body>
@@ -94,6 +99,7 @@ async function cargar() {
   pintar();
 }
 
+let pestana = 'resumen';
 function pintar() {
   if (error === 'config') { app().innerHTML = '<div class="vacio">' + MARCA + '<h1 class="titulo">Banco Escolar</h1><p>Esta página todavía no está lista. Avisa a tu maestro.</p></div>'; return; }
   if (!codigo) {
@@ -113,34 +119,45 @@ function pintar() {
   }
   const d = datos, saldo = d.saldo || 0;
   const movs = Array.isArray(d.movimientos) ? d.movimientos : [];
+  const maestros = {}; (Array.isArray(d.maestros) ? d.maestros : []).forEach(m => { maestros[m.id] = m; });
+  const quien = id => { const m = maestros[id]; return m ? m.nombre + (m.materia ? ' · ' + m.materia : '') : 'Maestro'; };
   const compras = (Array.isArray(d.compras) ? d.compras : []).filter(c => c.e === 'pendiente');
-  const tienda = (Array.isArray(d.tienda) ? d.tienda : []).slice().sort((a, b) => a.precio - b.precio);
+  const tiendas = Array.isArray(d.tiendas) ? d.tiendas : [];
+  if (pestana !== 'resumen' && !tiendas.some(t => t.mro === pestana)) pestana = 'resumen';
 
   let h = MARCA_CHICA + '<h1 class="titulo">Banco Escolar</h1><p class="nombre">' + esc(d.nombre) + '</p>' +
-    '<div class="saldo"><div class="num">' + fmt(saldo) + '</div><div class="et">monedas</div></div>' +
+    '<div class="saldo"><div class="num">' + fmt(saldo) + '</div><div class="et">monedas en total</div></div>' +
     '<div class="tres"><div><b class="pos">' + fmt(d.ganado) + '</b><span>ganado</span></div><div><b class="neg">' + fmt(d.perdido) + '</b><span>perdido</span></div><div><b>' + fmt(d.gastado) + '</b><span>gastado</span></div></div>';
 
-  if (compras.length) {
-    h += '<h2>Por canjear</h2>' + compras.map(c => '<div class="card cupon"><div class="item"><div class="fila" style="display:flex;justify-content:space-between;gap:10px"><b>' + esc(c.n) + '</b><span class="coin">' + fmt(c.p) + '</span></div><p class="regla">Enséñale esta pantalla a tu maestro para canjearlo.</p></div></div>').join('');
-  }
+  if (tiendas.length) h += '<div class="tabs" role="tablist"><button role="tab" data-p="resumen" class="' + (pestana === 'resumen' ? 'act' : '') + '">Mi cuenta</button>' +
+    tiendas.map(t => '<button role="tab" data-p="' + esc(t.mro) + '" class="' + (pestana === t.mro ? 'act' : '') + '">' + esc((maestros[t.mro] || { nombre: 'Tienda' }).nombre) + '</button>').join('') + '</div>';
 
-  h += '<h2>Mis movimientos</h2><div class="card">' + (movs.length ? movs.map(m => {
-    const u = m.u ? ' tachado' : '';
-    return '<div class="mov"><div class="' + u.trim() + '">' + esc(m.m) + '<small>' + fecha(m.t) + (m.u ? ' · deshecho' : '') + '</small></div><div class="monto ' + (m.d >= 0 ? 'pos' : 'neg') + u + '">' + (m.d >= 0 ? '+' : '−') + fmt(Math.abs(m.d)) + '</div></div>';
-  }).join('') : '<p class="nota centro">Todavía no tienes movimientos.</p>') + '</div>';
-
-  if (tienda.length) {
-    h += '<h2>Tienda de Power-Ups</h2>' + tienda.map(i => {
+  if (pestana === 'resumen') {
+    if (compras.length) {
+      h += '<h2>Por canjear</h2>' + compras.map(c => '<div class="card cupon"><div class="item"><div class="fila" style="display:flex;justify-content:space-between;gap:10px"><b>' + esc(c.n) + '</b><span class="coin">' + fmt(c.p) + '</span></div><p class="regla">Se canjea con ' + esc(quien(c.mro)) + '. Enséñale esta pantalla.</p></div></div>').join('');
+    }
+    const pm = Array.isArray(d.por_maestro) ? d.por_maestro : [];
+    if (pm.length) {
+      h += '<h2>De quién viene tu dinero</h2><div class="card">' + pm.map(p => '<div class="mov"><div>' + esc(p.nombre) + '<small>' + esc(p.materia || '') + '</small></div><div class="monto"><span class="pos">+' + fmt(p.ganado) + '</span> <span class="neg">−' + fmt(p.perdido) + '</span><small>gastaste ' + fmt(p.gastado) + '</small></div></div>').join('') + '</div>';
+    }
+    h += '<h2>Mis movimientos</h2><div class="card">' + (movs.length ? movs.map(m => {
+      const u = m.u ? ' tachado' : '';
+      return '<div class="mov"><div class="' + u.trim() + '">' + esc(m.m) + '<small>' + esc(quien(m.mro)) + ' · ' + fecha(m.t) + (m.u ? ' · deshecho' : '') + '</small></div><div class="monto ' + (m.d >= 0 ? 'pos' : 'neg') + u + '">' + (m.d >= 0 ? '+' : '−') + fmt(Math.abs(m.d)) + '</div></div>';
+    }).join('') : '<p class="nota centro">Todavía no tienes movimientos.</p>') + '</div>';
+  } else {
+    const t = tiendas.find(x => x.mro === pestana), items = (t.items || []).slice().sort((a, b) => a.precio - b.precio);
+    h += '<h2>Tienda de ' + esc(quien(t.mro)) + '</h2><p class="nota">Pagas con tu saldo total. Para comprar, pídele a este maestro que registre tu compra.</p>' + items.map(i => {
       const alcanza = saldo >= i.precio, pct = Math.max(0, Math.min(100, Math.round(saldo / i.precio * 100)));
       return '<div class="card item"><div class="fila"><span><span class="nivel">' + esc(i.nivel) + '</span><b>' + esc(i.nombre) + '</b></span><span class="coin">' + fmt(i.precio) + '</span></div>' +
         '<div class="barra"><i class="' + (alcanza ? 'listo' : '') + '" style="width:' + pct + '%"></i></div>' +
-        '<div class="estado ' + (alcanza ? 'pos' : 'nota') + '">' + (alcanza ? '¡Te alcanza!' : 'Te faltan ' + fmt(i.precio - saldo)) + '</div><p class="regla">' + esc(i.regla) + '</p></div>';
+        '<div class="estado ' + (alcanza ? 'pos' : 'nota') + '">' + (alcanza ? '¡Te alcanza!' : 'Te faltan ' + fmt(i.precio - saldo)) + '</div><p class="regla">' + esc(i.regla) + (i.limite ? ' Máximo ' + i.limite + ' al mes.' : '') + '</p></div>';
     }).join('');
   }
 
   h += '<div class="pie"><p class="nota">' + (sinRed ? 'Sin conexión. Mostrando lo último que vi.' : 'Actualizado a las ' + new Date(ultimaCarga).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })) + '</p><button id="refrescar">Actualizar</button></div>';
   app().innerHTML = h;
   document.getElementById('refrescar').onclick = cargar;
+  document.querySelectorAll('.tabs button').forEach(b => { b.onclick = () => { pestana = b.dataset.p; pintar(); window.scrollTo(0, document.querySelector('.tabs').offsetTop - 8); }; });
 }
 
 window.addEventListener('hashchange', () => { const c = leerCodigo(); if (c && c !== codigo) { codigo = c; datos = null; error = ''; cargar(); } });
