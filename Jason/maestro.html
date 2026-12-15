@@ -78,9 +78,11 @@
       <section class="panel agenda">
         <h3>Panorama diario de la clase</h3>
         <div class="tabs" id="tabs"></div>
-        <div class="dos">
-          <div><small>GRUPO</small><input data-campo="grupo"></div>
-          <div><small>GRADO</small><input data-campo="grado"></div>
+        <small>GRUPO DE LA CLASE (define qué banco se muestra)</small>
+        <select id="selGrupo" class="campo"><option>Cargando grupos…</option></select>
+        <div class="dos" id="otroGrupo" hidden>
+          <div><small>GRUPO</small><input data-campo="grupo" placeholder="Ej. B"></div>
+          <div><small>GRADO</small><input data-campo="grado" placeholder="Ej. 3°"></div>
         </div>
         <small>TEMA</small><input data-campo="tema">
         <small>ACTIVIDAD</small><input data-campo="actividad">
@@ -266,7 +268,7 @@
   }
   function pintarClaseForm() {
     document.querySelectorAll("[data-campo]").forEach(i => { if (document.activeElement !== i) i.value = clase[i.dataset.campo] || ""; });
-    $("#aulaTxt").textContent = `Aula ${clase.grado || ""} ${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
+    $("#aulaTxt").textContent = `Aula ${clase.grado || ""}${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
     pintarTabs();
   }
   let debC; function guardarClase() {
@@ -276,10 +278,29 @@
       const { error } = await sb.from("jason_clase").upsert({ aula: AULA, materia: clase.materia, grupo: clase.grupo, grado: clase.grado,
         tema: clase.tema, actividad: clase.actividad, entregables: clase.entregables, actualizado: new Date().toISOString() });
       if (error) toast("No se guardó: " + error.message);
-      $("#aulaTxt").textContent = `Aula ${clase.grado || ""} ${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
+      $("#aulaTxt").textContent = `Aula ${clase.grado || ""}${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
     }, 600);
   }
   document.querySelectorAll("[data-campo]").forEach(i => i.addEventListener("input", guardarClase));
+
+  /* ---------- Selector de grupo (grupos reales del banco) ---------- */
+  let gruposBanco = [];
+  function elegirGrupo(g) {                       // g = nombre del grupo, o "" para "Otro (sin banco)"
+    const otro = $("#otroGrupo");
+    if (g) { otro.hidden = true; clase.grupo = g; clase.grado = ""; }
+    else { otro.hidden = false; }
+    document.querySelectorAll("[data-campo=grupo],[data-campo=grado]").forEach(i => i.value = clase[i.dataset.campo] || "");
+    $("#aulaTxt").textContent = `Aula ${clase.grado || ""}${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
+    guardarClase();
+  }
+  function pintarSelGrupo() {
+    const sel = $("#selGrupo"), k = J.norm((clase.grado || "") + (clase.grupo || "")), k2 = J.norm(clase.grupo);
+    const actual = gruposBanco.find(g => J.norm(g) === k || J.norm(g) === k2);
+    sel.innerHTML = gruposBanco.map(g => `<option value="${J.esc(g)}">${J.esc(g)}</option>`).join("") + `<option value="">Otro grupo (sin banco)</option>`;
+    sel.value = actual || "";
+    $("#otroGrupo").hidden = !!actual;
+  }
+  $("#selGrupo").onchange = e => elegirGrupo(e.target.value);
 
   /* ---------- Tareas ---------- */
   async function pintarTareas() {
@@ -301,7 +322,7 @@
     if (arrancado) return; arrancado = true;
     const e = await J.cargarEstado();
     if (e) { if (["baja", "media", "alta"].includes(e.sensibilidad)) sens = e.sensibilidad; mostrarBanco = e.mostrar_banco; }
-    clase = await J.cargarClase(); pintarClaseForm();
+    clase = await J.cargarClase(); pintarClaseForm(); gruposBanco = await J.gruposDelBanco(); pintarSelGrupo();
     pintar(); pintarTareas(); J.iniciarBanco($("#banco"), () => clase, (n, cl) => {
       $("#bancoInfo").textContent = n ? `Grupo ${cl.grado || ""}${cl.grupo || ""}: ${n} alumnos en el banco` : `Grupo ${cl.grado || ""}${cl.grupo || ""}: sin banco de clase (la pantalla pública no mostrará nada)`;
       if (!n) $("#banco").innerHTML = "";

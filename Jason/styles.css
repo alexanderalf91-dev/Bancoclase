@@ -168,3 +168,4 @@ nav.barra button.activo{color:var(--cyan);text-shadow:0 0 8px var(--cyan)}
   .top{grid-template-columns:1fr;justify-items:center}
   .info-aula{justify-self:center}
 }
+[hidden]{display:none!important}

@@ -170,6 +170,11 @@
       return `<div class="fila ${cls}"><span class="av">${emojiDe(f[B.colNombre])}</span><span class="nom">${esc(f[B.colNombre])}</span><b>${Number(f[B.colSaldo])} <i class="moneda"></i></b>${delta}</div>`;
     }).join("");
   }
+  // Grupos que existen en el banco (para el selector del maestro)
+  async function gruposDelBanco() {
+    const d = await cargarBanco(); if (!d) return [];
+    return [...new Set(d.map(f => f[B.colGrupo]).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), "es", { numeric: true }));
+  }
   /* getClase() → {grado, grupo} de la clase en curso. Si el grupo no tiene banco, el panel se oculta (.sin-banco). */
   function iniciarBanco(el, getClase, onInfo) {
     const panel = el.closest(".panel");
@@ -221,5 +226,5 @@
   }
 
   window.J = { C, AULA, sb, $, esc, MENSAJES, ZONAS, ZONA_ESTADO, zonaDe, umbrales, posNivel, dinoSVG, gaugeHTML, setGauge, aplicarEstado,
-    activarSonido, gruñir, blip, iniciarOnda, iniciarBanco, renderTareas, cargarTareas, cargarClase, cargarEstado, suscribir, reloj, fmtFecha };
+    activarSonido, gruñir, blip, iniciarOnda, iniciarBanco, gruposDelBanco, norm, renderTareas, cargarTareas, cargarClase, cargarEstado, suscribir, reloj, fmtFecha };
 })();
