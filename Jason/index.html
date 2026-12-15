@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JASON — Aula</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" data-estado="calmo">
+
+  <header class="top">
+    <div class="marca"><img class="logo" src="img/jason-icon.webp" alt=""><div><b>JASON</b><small>ASISTENTE EDUCATIVO</small></div></div>
+    <div class="pill sin" id="pill">CONECTANDO…</div>
+    <div class="info-aula"><span id="aulaTxt">Aula</span><span id="reloj">--:--</span></div>
+  </header>
+
+  <main>
+    <!-- Izquierda: reglas del momento (arriba) + Banco Escolar (abajo) -->
+    <div class="col fondo">
+      <section class="panel">
+        <h3>Semáforo del aula</h3>
+        <div id="reglaGrande" style="font-size:1.15rem;font-weight:700"></div>
+      </section>
+      <section class="panel" id="panelBanco">
+        <h3>Banco de clase — Top 5</h3>
+        <div id="banco"><div class="vacio">Cargando…</div></div>
+      </section>
+    </div>
+
+    <!-- Centro: Jason -->
+    <div class="centro">
+      <h1>¡Hola! Soy Jason</h1>
+      <p class="sub"></p>
+      <div class="dino-wrap" id="dino"></div>
+      <div class="mensaje"></div>
+      <div class="onda-fila"><div class="onda" id="ondaL"></div><div class="onda" id="ondaR"></div></div>
+    </div>
+
+    <!-- Derecha: medidor + agenda + tareas -->
+    <div class="col">
+      <section class="panel"><h3>Monitor de ruido del aula</h3><div id="gauge"></div></section>
+      <section class="panel agenda"><h3>Panorama diario de la clase</h3><div id="agenda"></div></section>
+      <section class="panel"><h3>Tareas próximas a entregar</h3><div id="tareas"></div></section>
+    </div>
+  </main>
+</div>
+
+<button class="btn sonido" id="btnSonido">🔊 Activar sonido</button>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="jason-core.js"></script>
+<script>
+(() => {
+  const { C, J: _ , $ } = { C: J.C, J, $: J.$ };
+  const app = $("#app");
+  $("#dino").innerHTML = J.dinoSVG();
+  $("#gauge").innerHTML = J.gaugeHTML();
+  J.reloj($("#reloj"));
+
+  let est = { estado: "calmo", nivel: 0, sensibilidad: 50, silenciado: false, escuchando: false, mostrar_banco: true };
+  let claseActual = null, ultimoAct = null, ultimoRx = 0, estadoVisual = "calmo";
+  J.iniciarOnda($("#ondaL"), () => (estadoVisual === "calmo" ? est.nivel * 0.4 : est.nivel));
+  J.iniciarOnda($("#ondaR"), () => (estadoVisual === "calmo" ? est.nivel * 0.4 : est.nivel));
+
+  function pintar() {
+    const sinSenal = Date.now() - ultimoRx > 20000;
+    const nuevo = sinSenal ? "calmo" : est.estado;
+    if (nuevo !== estadoVisual) {
+      if (nuevo === "enojado") J.gruñir(); else if (nuevo === "alerta") J.blip();
+      estadoVisual = nuevo;
+    }
+    J.aplicarEstado(app, estadoVisual);
+    J.setGauge($("#gauge"), (sinSenal || !est.escuchando || est.silenciado) ? 0 : est.nivel);
+    $("#reglaGrande").textContent = J.ZONAS[J.ZONA_ESTADO[estadoVisual]].regla;
+    $("#panelBanco").style.visibility = est.mostrar_banco ? "visible" : "hidden";
+    const p = $("#pill");
+    if (sinSenal)            { p.className = "pill sin"; p.textContent = "SIN SEÑAL DEL MAESTRO"; }
+    else if (est.silenciado) { p.className = "pill off"; p.textContent = "DETECCIÓN EN PAUSA"; }
+    else if (est.escuchando) { p.className = "pill";     p.textContent = "SISTEMA ACTIVO • ESCUCHANDO"; }
+    else                     { p.className = "pill off"; p.textContent = "SISTEMA ACTIVO • MICRÓFONO APAGADO"; }
+  }
+  function recibir(row) {
+    if (!row) return;
+    if (row.actualizado !== ultimoAct) { ultimoAct = row.actualizado; ultimoRx = Date.now(); }
+    est = { ...est, ...row }; pintar();
+  }
+
+  async function pintarClase() {
+    const c = await J.cargarClase(); claseActual = c;
+    $("#aulaTxt").textContent = `Aula ${c.grado || ""} ${c.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
+    const ents = (c.entregables || "").split("\n").map(s => s.trim()).filter(Boolean);
+    $("#agenda").innerHTML = `
+      <div class="tabs">${C.MATERIAS.map(m => `<span class="${m === c.materia ? "activo" : ""}">${J.esc(m)}</span>`).join("")}</div>
+      <div class="dos"><div><small>GRUPO</small><div class="campo">${J.esc(c.grupo)}</div></div><div><small>GRADO</small><div class="campo">${J.esc(c.grado)}</div></div></div>
+      <small>TEMA</small><div class="campo">${J.esc(c.tema) || "—"}</div>
+      <small>ACTIVIDAD</small><div class="campo">${J.esc(c.actividad) || "—"}</div>
+      <small>ENTREGABLES DE HOY</small>
+      <div class="campo">${ents.length ? `<ul class="lista-ent">${ents.map(e => `<li>${J.esc(e)}</li>`).join("")}</ul>` : "—"}</div>`;
+  }
+  async function pintarTareas() { J.renderTareas($("#tareas"), await J.cargarTareas(), false); }
+
+  async function init() {
+    recibir(await J.cargarEstado()); pintar();
+    await pintarClase(); pintarTareas(); J.iniciarBanco($("#banco"), () => claseActual);
+    J.suscribir("jason_estado", p => { if (p.new && p.new.aula === J.AULA) recibir(p.new); });
+    J.suscribir("jason_clase", pintarClase);
+    J.suscribir("jason_tareas", pintarTareas);
+    // Respaldo si el tiempo real falla
+    setInterval(async () => recibir(await J.cargarEstado()), 5000);
+    setInterval(pintar, 3000);
+    setInterval(() => { pintarClase(); pintarTareas(); }, 60000);
+  }
+  init();
+
+  $("#btnSonido").onclick = e => { J.activarSonido(); J.blip(); e.target.remove(); };
+})();
+</script>
+</body>
+</html>

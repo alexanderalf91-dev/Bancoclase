@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JASON — Panel del maestro</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="overlay" id="login">
+  <form id="formLogin">
+    <h2 style="margin:0;color:var(--cyan)">JASON — Maestro</h2>
+    <input type="email" id="email" placeholder="Correo" autocomplete="username" required>
+    <input type="password" id="pass" placeholder="Contraseña" autocomplete="current-password" required>
+    <button class="btn" type="submit">Entrar</button>
+    <div class="error" id="errLogin"></div>
+  </form>
+</div>
+
+<div id="app" data-estado="calmo">
+  <header class="top">
+    <div class="marca"><img class="logo" src="img/jason-icon.webp" alt=""><div><b>JASON</b><small>ASISTENTE EDUCATIVO</small></div></div>
+    <div class="pill off" id="pill">MICRÓFONO APAGADO</div>
+    <div class="info-aula"><span id="aulaTxt">Aula</span><span id="reloj">--:--</span></div>
+  </header>
+  <div class="chips">
+    <button class="chip" id="chCam">Cámara OFF</button>
+    <button class="chip" id="chVoz">Voz OFF</button>
+    <button class="chip on" id="chMon">Monedas ON</button>
+  </div>
+
+  <main>
+    <!-- Izquierda -->
+    <div class="col">
+      <section class="panel cam">
+        <h3>Monitoreo de aula (cámara)</h3>
+        <video id="video" autoplay playsinline muted></video>
+        <p id="camTxt">Cámara apagada. Es solo vista local: no se graba ni se envía.</p>
+      </section>
+      <section class="panel">
+        <h3>Banco de clase — Top 5 (solo lectura)</h3>
+        <div id="banco"><div class="vacio">Cargando…</div></div>
+        <div class="nota-banco" id="bancoInfo"></div>
+      </section>
+    </div>
+
+    <!-- Centro -->
+    <div class="centro">
+      <h1>¡Hola, Profe! Estoy listo</h1>
+      <p class="sub"></p>
+      <div class="dino-wrap" id="dino"></div>
+      <div class="mensaje"></div>
+      <div class="onda-fila">
+        <div class="onda" id="ondaL"></div>
+        <button class="mic off" id="btnMic" title="Activar / desactivar micrófono">🎙️</button>
+        <div class="onda" id="ondaR"></div>
+      </div>
+    </div>
+
+    <!-- Derecha -->
+    <div class="col">
+      <section class="panel">
+        <h3>Monitor de ruido del aula</h3>
+        <div id="gauge"></div>
+        <span class="seg-t">SENSIBILIDAD AL RUIDO</span>
+        <div class="seg" id="seg">
+          <button data-s="baja">Baja</button><button data-s="media">Media</button><button data-s="alta">Alta</button>
+        </div>
+        <div class="fila-btn">
+          <button class="btn" id="btnSil">🔇 Silenciar detección</button>
+          <button class="btn" id="btnCal">🎚️ Calibrar</button>
+        </div>
+        <div class="medidor"><i id="barra"></i></div>
+        <div class="lectura" id="lectura">Micrófono apagado</div>
+      </section>
+
+      <section class="panel agenda">
+        <h3>Panorama diario de la clase</h3>
+        <div class="tabs" id="tabs"></div>
+        <div class="dos">
+          <div><small>GRUPO</small><input data-campo="grupo"></div>
+          <div><small>GRADO</small><input data-campo="grado"></div>
+        </div>
+        <small>TEMA</small><input data-campo="tema">
+        <small>ACTIVIDAD</small><input data-campo="actividad">
+        <small>ENTREGABLES (uno por línea)</small><textarea data-campo="entregables"></textarea>
+      </section>
+
+      <section class="panel">
+        <h3>Tareas pendientes a entregar</h3>
+        <div id="tareas"></div>
+        <form class="form" id="formTarea">
+          <input id="tTitulo" placeholder="Nueva tarea…" required>
+          <input id="tFecha" type="date">
+          <button class="btn verde" type="submit">＋</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <nav class="barra">
+    <button class="activo"><span>🏠</span>Home</button>
+    <button data-prox="Alumno"><span>👥</span>Alumno</button>
+    <button id="btnLlamar"><span>🔔</span>Llamar atención</button>
+    <button data-prox="Redactar correo"><span>✉️</span>Redactar correo</button>
+    <button data-prox="Entregables"><span>📋</span>Entregables</button>
+    <button data-prox="Progreso"><span>📊</span>Progreso</button>
+  </nav>
+</div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="jason-core.js"></script>
+<script>
+(() => {
+  const { C, sb, AULA, $ } = J;
+  const app = $("#app");
+  $("#dino").innerHTML = J.dinoSVG();
+  $("#gauge").innerHTML = J.gaugeHTML();
+  J.reloj($("#reloj"));
+
+  /* ---------- Estado ---------- */
+  let sens = "media", silenciado = false, mostrarBanco = true, estadoActual = "calmo", nivelPct = 0;
+  let micActivo = false, ctx = null, analyser = null, stream = null, timerMic = null;
+  let piso = null, dbSuav = -90, sA = 0, sE = 0, ignorarHasta = 0, calibrando = false, calFin = 0, calMuestras = [];
+  let forzado = { estado: null, hasta: 0 };
+  let ultimoPub = { clave: "", ts: 0 };
+  let clase = {};
+
+  function toast(t) { const e = $("#toast"); e.textContent = t; e.style.display = "block"; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = "none", 2600); }
+
+  /* ---------- Sesión ---------- */
+  $("#formLogin").onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await sb.auth.signInWithPassword({ email: $("#email").value, password: $("#pass").value });
+    if (error) { $("#errLogin").textContent = "No se pudo entrar: " + error.message; return; }
+    $("#login").classList.add("oculto"); arrancar();
+  };
+  sb.auth.getSession().then(({ data }) => {
+    if (data.session) { $("#login").classList.add("oculto"); arrancar(); }
+  });
+
+  /* ---------- Publicar estado a la vista pública ---------- */
+  async function publicar(forzar = false) {
+    const fila = { aula: AULA, estado: estadoActual, nivel: nivelPct, sensibilidad: sens, silenciado,
+      mostrar_banco: mostrarBanco, escuchando: micActivo, actualizado: new Date().toISOString() };
+    const clave = [fila.estado, fila.sensibilidad, fila.silenciado, fila.mostrar_banco, fila.escuchando].join("|");
+    const ahora = Date.now();
+    const cambioNivel = Math.abs(nivelPct - (ultimoPub.nivel ?? 0)) >= 5 && ahora - ultimoPub.ts >= 500;   // la aguja se mueve en vivo
+    if (!forzar && clave === ultimoPub.clave && !cambioNivel && ahora - ultimoPub.ts < 2000) return;       // latido cada 2 s
+    ultimoPub = { clave, ts: ahora, nivel: nivelPct };
+    const { error } = await sb.from("jason_estado").upsert(fila);
+    if (error) console.warn("publicar:", error.message);
+  }
+  let deb; const publicarDeb = () => { clearTimeout(deb); deb = setTimeout(() => publicar(true), 250); };
+
+  /* ---------- Pintar local ---------- */
+  function pintar() {
+    J.aplicarEstado(app, estadoActual);
+    J.setGauge($("#gauge"), nivelPct);
+    document.querySelectorAll("#seg button").forEach(b => b.classList.toggle("activo", b.dataset.s === sens));
+    const p = $("#pill");
+    if (silenciado) { p.className = "pill off"; p.textContent = "DETECCIÓN EN PAUSA"; }
+    else if (micActivo) { p.className = "pill"; p.textContent = "SISTEMA ACTIVO • ESCUCHANDO"; }
+    else { p.className = "pill off"; p.textContent = "MICRÓFONO APAGADO"; }
+    $("#chVoz").textContent = micActivo ? "Voz ON" : "Voz OFF"; $("#chVoz").classList.toggle("on", micActivo);
+    $("#btnMic").classList.toggle("off", !micActivo);
+    $("#chMon").textContent = mostrarBanco ? "Monedas ON" : "Monedas OFF"; $("#chMon").classList.toggle("on", mostrarBanco);
+    $("#btnSil").textContent = silenciado ? "🔊 Reanudar detección" : "🔇 Silenciar detección";
+  }
+
+  /* ---------- Micrófono y lógica de ruido ---------- */
+  async function iniciarMic() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+    } catch (e) { toast("No se pudo abrir el micrófono"); return; }
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream);
+    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 120;   // reduce golpes y vibraciones
+    analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+    src.connect(hp); hp.connect(analyser);
+    piso = null; sA = sE = 0; micActivo = true;
+    timerMic = setInterval(tick, 100);
+    calibrar(); pintar(); publicar(true);
+  }
+  function detenerMic() {
+    clearInterval(timerMic); if (stream) stream.getTracks().forEach(t => t.stop());
+    if (ctx) ctx.close(); analyser = null; ctx = null; stream = null; micActivo = false;
+    estadoActual = "calmo"; nivelPct = 0; sA = sE = 0; $("#lectura").textContent = "Micrófono apagado"; $("#barra").style.width = "0";
+    pintar(); publicar(true);
+  }
+  function calibrar() { calibrando = true; calFin = Date.now() + 3000; calMuestras = []; toast("Calibrando 3 s: pide silencio…"); }
+
+  const buf = new Float32Array(2048);
+  function tick() {
+    if (!analyser) return;
+    analyser.getFloatTimeDomainData(buf);
+    let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+    const db = 20 * Math.log10(Math.sqrt(s / buf.length) + 1e-9);
+    dbSuav = dbSuav * 0.6 + db * 0.4;
+
+    const propio = Date.now() < ignorarHasta;                 // mientras Jason gruñe, no se escucha
+    const ignorar = silenciado || propio || calibrando;
+    if (calibrando) { calMuestras.push(dbSuav); if (Date.now() > calFin) { piso = calMuestras.reduce((a, b) => a + b, 0) / calMuestras.length; calibrando = false; toast("Calibrado ✔"); } }
+    if (piso === null) piso = dbSuav;
+    if (!ignorar) { if (dbSuav < piso) piso = dbSuav; else piso += (dbSuav - piso) * 0.002; }
+
+    const sobre = Math.max(0, dbSuav - piso);
+    const { a: uA, e: uE } = J.umbrales(sens);               // umbrales en dB sobre el ruido de fondo
+    nivelPct = ignorar ? 0 : J.posNivel(sobre, uA, uE);
+    const dt = 0.1;
+    if (ignorar) { sA = Math.max(0, sA - dt * 2); sE = Math.max(0, sE - dt * 2); }
+    else {
+      sA = sobre >= uA ? Math.min(sA + dt, 8)  : Math.max(sA - dt * 1.5, 0);   // buffer: un ruido corto no acumula
+      sE = sobre >= uE ? Math.min(sE + dt, 10) : Math.max(sE - dt * 1.5, 0);
+    }
+
+    let nuevo;
+    if (forzado.hasta > Date.now()) nuevo = forzado.estado;
+    else if (sE >= C.BUFFER_ENOJO_S || (estadoActual === "enojado" && sE >= 1)) nuevo = "enojado";
+    else if (sA >= C.BUFFER_ALERTA_S || (estadoActual === "alerta" && sA >= 0.8)) nuevo = "alerta";
+    else nuevo = "calmo";
+    if (silenciado && forzado.hasta <= Date.now()) nuevo = "calmo";
+
+    if (nuevo !== estadoActual) {
+      if (nuevo === "enojado") ignorarHasta = Date.now() + C.GROWL_MS + 800;
+      estadoActual = nuevo; pintar();
+    }
+    $("#barra").style.width = nivelPct + "%";
+    J.setGauge($("#gauge"), nivelPct);
+    $("#lectura").textContent = `${dbSuav.toFixed(0)} dB · fondo ${piso.toFixed(0)} dB · +${sobre.toFixed(0)} dB · alerta ≥ +${uA.toFixed(0)}, enojo ≥ +${uE.toFixed(0)}`;
+    publicar();
+  }
+
+  /* ---------- Controles ---------- */
+  $("#btnMic").onclick = $("#chVoz").onclick = () => micActivo ? detenerMic() : iniciarMic();
+  document.querySelectorAll("#seg button").forEach(b => b.onclick = () => { sens = b.dataset.s; pintar(); publicarDeb(); });
+  $("#btnSil").onclick = () => { silenciado = !silenciado; sA = sE = 0; if (silenciado) estadoActual = "calmo"; pintar(); publicar(true); };
+  $("#btnCal").onclick = () => { if (!micActivo) { toast("Primero activa el micrófono"); return; } calibrar(); };
+  $("#chMon").onclick = () => { mostrarBanco = !mostrarBanco; pintar(); publicar(true); };
+  $("#btnLlamar").onclick = () => {   // 1er toque: alerta · 2º toque: enojado
+    const nivel = estadoActual === "alerta" ? "enojado" : "alerta";
+    forzado = { estado: nivel, hasta: Date.now() + 6000 };
+    if (nivel === "enojado") ignorarHasta = Date.now() + C.GROWL_MS + 800;
+    estadoActual = nivel; pintar(); publicar(true);
+    if (!micActivo) setTimeout(() => { if (!micActivo && forzado.hasta <= Date.now()) { estadoActual = "calmo"; pintar(); publicar(true); } }, 6200);
+  };
+  document.querySelectorAll("[data-prox]").forEach(b => b.onclick = () => toast(b.dataset.prox + ": próximamente"));
+
+  /* ---------- Cámara (solo vista local) ---------- */
+  let camStream = null;
+  $("#chCam").onclick = async () => {
+    if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; $("#video").srcObject = null;
+      $("#chCam").textContent = "Cámara OFF"; $("#chCam").classList.remove("on"); $("#camTxt").textContent = "Cámara apagada. Es solo vista local: no se graba ni se envía."; return; }
+    try { camStream = await navigator.mediaDevices.getUserMedia({ video: true }); $("#video").srcObject = camStream;
+      $("#chCam").textContent = "Cámara ON"; $("#chCam").classList.add("on"); $("#camTxt").textContent = "Vista local en vivo. No se graba ni se envía."; }
+    catch (e) { toast("No se pudo abrir la cámara"); }
+  };
+
+  /* ---------- Agenda editable ---------- */
+  function pintarTabs() {
+    $("#tabs").innerHTML = C.MATERIAS.map(m => `<button class="${m === clase.materia ? "activo" : ""}" data-m="${J.esc(m)}">${J.esc(m)}</button>`).join("");
+    $("#tabs").querySelectorAll("button").forEach(b => b.onclick = () => { clase.materia = b.dataset.m; pintarTabs(); guardarClase(); });
+  }
+  function pintarClaseForm() {
+    document.querySelectorAll("[data-campo]").forEach(i => { if (document.activeElement !== i) i.value = clase[i.dataset.campo] || ""; });
+    $("#aulaTxt").textContent = `Aula ${clase.grado || ""} ${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
+    pintarTabs();
+  }
+  let debC; function guardarClase() {
+    clearTimeout(debC);
+    debC = setTimeout(async () => {
+      document.querySelectorAll("[data-campo]").forEach(i => clase[i.dataset.campo] = i.value);
+      const { error } = await sb.from("jason_clase").upsert({ aula: AULA, materia: clase.materia, grupo: clase.grupo, grado: clase.grado,
+        tema: clase.tema, actividad: clase.actividad, entregables: clase.entregables, actualizado: new Date().toISOString() });
+      if (error) toast("No se guardó: " + error.message);
+      $("#aulaTxt").textContent = `Aula ${clase.grado || ""} ${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
+    }, 600);
+  }
+  document.querySelectorAll("[data-campo]").forEach(i => i.addEventListener("input", guardarClase));
+
+  /* ---------- Tareas ---------- */
+  async function pintarTareas() {
+    const rows = await J.cargarTareas(); J.renderTareas($("#tareas"), rows, true);
+    $("#tareas").querySelectorAll("button[data-id]").forEach(b => b.onclick = async () => {
+      await sb.from("jason_tareas").update({ hecha: true }).eq("id", b.dataset.id); pintarTareas();
+    });
+  }
+  $("#formTarea").onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await sb.from("jason_tareas").insert({ aula: AULA, titulo: $("#tTitulo").value.trim(), fecha_entrega: $("#tFecha").value || null });
+    if (error) { toast("Error: " + error.message); return; }
+    $("#tTitulo").value = ""; $("#tFecha").value = ""; pintarTareas();
+  };
+
+  /* ---------- Arranque ---------- */
+  let arrancado = false;
+  async function arrancar() {
+    if (arrancado) return; arrancado = true;
+    const e = await J.cargarEstado();
+    if (e) { if (["baja", "media", "alta"].includes(e.sensibilidad)) sens = e.sensibilidad; mostrarBanco = e.mostrar_banco; }
+    clase = await J.cargarClase(); pintarClaseForm();
+    pintar(); pintarTareas(); J.iniciarBanco($("#banco"), () => clase, (n, cl) => {
+      $("#bancoInfo").textContent = n ? `Grupo ${cl.grado || ""}${cl.grupo || ""}: ${n} alumnos en el banco` : `Grupo ${cl.grado || ""}${cl.grupo || ""}: sin banco de clase (la pantalla pública no mostrará nada)`;
+      if (!n) $("#banco").innerHTML = "";
+    });
+    J.iniciarOnda($("#ondaL"), () => nivelPct); J.iniciarOnda($("#ondaR"), () => nivelPct);
+    J.suscribir("jason_tareas", pintarTareas);
+    setInterval(() => { if (!micActivo) publicar(); }, 2000);   // latido aunque el micrófono esté apagado
+    publicar(true);
+  }
+})();
+</script>
+</body>
+</html>
