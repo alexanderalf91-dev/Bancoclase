@@ -96,7 +96,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(240px,1fr) minmax(280px,1.
 .dos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .agenda small{display:block;color:var(--mut);font-size:.68rem;letter-spacing:.08em;margin:6px 0 2px}
 .campo,.agenda input,.agenda textarea,.form input{width:100%;background:rgba(8,24,40,.8);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:6px 8px;font:inherit;font-size:.9rem}
-.campo{min-height:2em}
+.campo{min-height:2em;white-space:pre-wrap;word-break:break-word}
 .agenda textarea{resize:vertical;min-height:4.2em}
 .lista-ent{margin:0;padding:0;list-style:none}
 .lista-ent li::before{content:"▸ ";color:var(--cyan)}
@@ -169,3 +169,30 @@ nav.barra button.activo{color:var(--cyan);text-shadow:0 0 8px var(--cyan)}
   .info-aula{justify-self:center}
 }
 [hidden]{display:none!important}
+
+.tarea-ed{border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px;background:rgba(10,30,48,.6);display:flex;flex-direction:column;gap:6px}
+.tarea-ed input{width:100%;background:rgba(8,24,40,.8);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:6px 8px;font:inherit;font-size:.88rem}
+.tarea-ed .t-tit{font-weight:700}
+.t-fila{display:flex;gap:6px}.t-fila input{flex:1}.t-fila .btn{padding:4px 12px}
+.form{flex-wrap:wrap}.form input{flex:1;min-width:7rem}
+
+/* Pasar lista */
+.lista-banner{width:100%;max-width:560px;margin:4px auto 8px;padding:12px 16px;border:2px solid var(--cyan);border-radius:16px;background:rgba(10,40,64,.85);box-shadow:0 0 26px rgba(56,225,255,.55);text-align:center}
+.lista-banner small{color:var(--cyan);letter-spacing:.2em;font-size:.72rem}
+.lb-nombre{font-size:clamp(1.6rem,2.6vw,2.8rem);font-weight:800;line-height:1.15;margin:4px 0;animation:pop .45s ease-out}
+.lb-pide{color:var(--mut);font-size:.95rem}.lb-pide b{color:var(--ok)}
+.l-actual{border:1px solid var(--cyan);border-radius:12px;padding:10px;margin-top:8px;background:rgba(56,225,255,.08)}
+.la-nombre{font-size:1.35rem;font-weight:800;text-align:center}
+.la-cont{text-align:center;color:var(--mut);font-size:.8rem;margin:2px 0 8px}
+.la-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+.la-ayuda{color:var(--mut);font-size:.68rem;text-align:center}
+.l-lista{max-height:320px;overflow:auto;margin:8px 0}
+.l-fila{display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;margin-bottom:4px;background:rgba(10,30,48,.6);font-size:.85rem}
+.l-fila .n{width:1.6rem;color:var(--mut);text-align:right}.l-fila .nom{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.l-fila .bt{display:flex;gap:2px}.l-fila .bt button{background:none;border:1px solid transparent;border-radius:6px;cursor:pointer;opacity:.35;padding:1px 3px;font-size:.95rem}
+.l-fila .bt button.on{opacity:1;border-color:var(--cyan);background:rgba(56,225,255,.18)}
+.l-fila.presente{border-color:rgba(61,220,132,.5)}.l-fila.falta{border-color:rgba(255,90,95,.7);background:rgba(90,20,24,.35)}
+.l-fila.retardo{border-color:rgba(255,210,63,.6)}.l-fila.justificada{border-color:rgba(143,179,255,.6)}
+.l-fila.actual{outline:2px solid var(--cyan)}
+.chk{display:flex;gap:6px;align-items:flex-start;color:var(--mut);font-size:.75rem;margin-top:6px;cursor:pointer}
+.pasando-lista #app{--glow:#38e1ff}

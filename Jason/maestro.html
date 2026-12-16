@@ -33,6 +33,29 @@
   <main>
     <!-- Izquierda -->
     <div class="col">
+      <section class="panel" id="panelLista">
+        <h3>📋 Pasar lista</h3>
+        <select id="lGrupo" class="campo"><option>Cargando grupos…</option></select>
+        <div class="fila-btn">
+          <button class="btn verde" id="lIniciar" type="button">▶ Pasar lista</button>
+          <button class="btn" id="lDetener" type="button" hidden>⏹ Detener</button>
+        </div>
+        <div class="l-actual" id="lActual" hidden>
+          <div class="la-nombre" id="laNombre">—</div>
+          <div class="la-cont" id="laCont"></div>
+          <div class="la-btns">
+            <button class="btn" data-r="presente">✅ Presente</button><button class="btn" data-r="falta">❌ Falta</button>
+            <button class="btn" data-r="retardo">⏰ Retardo</button><button class="btn" data-r="justificada">📝 Justif.</button>
+          </div>
+          <div class="la-btns"><button class="btn" data-r="atras">↩ Anterior</button><button class="btn" data-r="saltar">⏭ Saltar</button></div>
+          <div class="la-ayuda">Teclas: P presente · F falta · R retardo · J justificada · → saltar · ← anterior · Esc detener</div>
+        </div>
+        <div class="nota-banco" id="lResumen"></div>
+        <div id="lLista" class="l-lista"></div>
+        <label class="chk"><input type="checkbox" id="lVozPub"> Jason habla desde la pantalla pública</label>
+        <label class="chk" title="El navegador procesa el audio para entender la voz"><input type="checkbox" id="lCmd"> 🎤 Escuchar “Jason, pasa lista”</label>
+        <div class="fila-btn"><input type="month" id="lMes" class="campo"><button class="btn" id="lExport" type="button">⬇ Excel del mes</button></div>
+      </section>
       <section class="panel cam">
         <h3>Monitoreo de aula (cámara)</h3>
         <video id="video" autoplay playsinline muted></video>
@@ -84,9 +107,10 @@
           <div><small>GRUPO</small><input data-campo="grupo" placeholder="Ej. B"></div>
           <div><small>GRADO</small><input data-campo="grado" placeholder="Ej. 3°"></div>
         </div>
-        <small>TEMA</small><input data-campo="tema">
-        <small>ACTIVIDAD</small><input data-campo="actividad">
-        <small>ENTREGABLES (uno por línea)</small><textarea data-campo="entregables"></textarea>
+        <small>TEMA</small><textarea data-campo="tema" rows="2"></textarea>
+        <small>ACTIVIDAD</small><textarea data-campo="actividad" rows="3"></textarea>
+        <small>ENTREGABLES (uno por línea)</small><textarea data-campo="entregables" rows="4"></textarea>
+        <div class="fila-btn"><button class="btn" id="btnNuevaClase" type="button">🧹 Nueva clase (limpiar tema, actividad y entregables)</button></div>
       </section>
 
       <section class="panel">
@@ -94,6 +118,7 @@
         <div id="tareas"></div>
         <form class="form" id="formTarea">
           <input id="tTitulo" placeholder="Nueva tarea…" required>
+          <input id="tDetalle" placeholder="Detalle (opcional)">
           <input id="tFecha" type="date">
           <button class="btn verde" type="submit">＋</button>
         </form>
@@ -115,6 +140,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="jason-core.js"></script>
+<script src="lista.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script>
 (() => {
   const { C, sb, AULA, $ } = J;
@@ -128,6 +155,7 @@
   let micActivo = false, ctx = null, analyser = null, stream = null, timerMic = null;
   let piso = null, dbSuav = -90, sA = 0, sE = 0, ignorarHasta = 0, calibrando = false, calFin = 0, calMuestras = [];
   let forzado = { estado: null, hasta: 0 };
+  let sinColsLista = false;
   let ultimoPub = { clave: "", ts: 0 };
   let clase = {};
 
@@ -146,14 +174,19 @@
 
   /* ---------- Publicar estado a la vista pública ---------- */
   async function publicar(forzar = false) {
+    const extra = (!sinColsLista && window.JL) ? JL.pub() : {};
     const fila = { aula: AULA, estado: estadoActual, nivel: nivelPct, sensibilidad: sens, silenciado,
-      mostrar_banco: mostrarBanco, escuchando: micActivo, actualizado: new Date().toISOString() };
-    const clave = [fila.estado, fila.sensibilidad, fila.silenciado, fila.mostrar_banco, fila.escuchando].join("|");
+      mostrar_banco: mostrarBanco, escuchando: micActivo, actualizado: new Date().toISOString(), ...extra };
+    const clave = [fila.estado, fila.sensibilidad, fila.silenciado, fila.mostrar_banco, fila.escuchando, extra.lista_activa, extra.llamar_seq, extra.llamando].join("|");
     const ahora = Date.now();
     const cambioNivel = Math.abs(nivelPct - (ultimoPub.nivel ?? 0)) >= 5 && ahora - ultimoPub.ts >= 500;   // la aguja se mueve en vivo
     if (!forzar && clave === ultimoPub.clave && !cambioNivel && ahora - ultimoPub.ts < 2000) return;       // latido cada 2 s
     ultimoPub = { clave, ts: ahora, nivel: nivelPct };
-    const { error } = await sb.from("jason_estado").upsert(fila);
+    let { error } = await sb.from("jason_estado").upsert(fila);
+    if (error && !sinColsLista && /column|lista_|llamar|llamando|voz_publica/i.test(error.message)) {   // aún no corres supabase_lista.sql: seguir sin la lista
+      sinColsLista = true; toast("Falta correr supabase_lista.sql en Supabase para el pase de lista");
+      ({ error } = await sb.from("jason_estado").upsert(Object.fromEntries(Object.entries(fila).filter(([k]) => !(k in extra)))));
+    }
     if (error) console.warn("publicar:", error.message);
   }
   let deb; const publicarDeb = () => { clearTimeout(deb); deb = setTimeout(() => publicar(true), 250); };
@@ -204,7 +237,7 @@
     dbSuav = dbSuav * 0.6 + db * 0.4;
 
     const propio = Date.now() < ignorarHasta;                 // mientras Jason gruñe, no se escucha
-    const ignorar = silenciado || propio || calibrando;
+    const ignorar = silenciado || propio || calibrando || (window.JL && JL.activa);
     if (calibrando) { calMuestras.push(dbSuav); if (Date.now() > calFin) { piso = calMuestras.reduce((a, b) => a + b, 0) / calMuestras.length; calibrando = false; toast("Calibrado ✔"); } }
     if (piso === null) piso = dbSuav;
     if (!ignorar) { if (dbSuav < piso) piso = dbSuav; else piso += (dbSuav - piso) * 0.002; }
@@ -224,7 +257,7 @@
     else if (sE >= C.BUFFER_ENOJO_S || (estadoActual === "enojado" && sE >= 1)) nuevo = "enojado";
     else if (sA >= C.BUFFER_ALERTA_S || (estadoActual === "alerta" && sA >= 0.8)) nuevo = "alerta";
     else nuevo = "calmo";
-    if (silenciado && forzado.hasta <= Date.now()) nuevo = "calmo";
+    if ((silenciado || (window.JL && JL.activa)) && forzado.hasta <= Date.now()) nuevo = "calmo";
 
     if (nuevo !== estadoActual) {
       if (nuevo === "enojado") ignorarHasta = Date.now() + C.GROWL_MS + 800;
@@ -263,8 +296,13 @@
 
   /* ---------- Agenda editable ---------- */
   function pintarTabs() {
-    $("#tabs").innerHTML = C.MATERIAS.map(m => `<button class="${m === clase.materia ? "activo" : ""}" data-m="${J.esc(m)}">${J.esc(m)}</button>`).join("");
-    $("#tabs").querySelectorAll("button").forEach(b => b.onclick = () => { clase.materia = b.dataset.m; pintarTabs(); guardarClase(); });
+    const lista = [...C.MATERIAS]; if (clase.materia && !lista.includes(clase.materia)) lista.push(clase.materia);
+    $("#tabs").innerHTML = lista.map(x => `<button class="${x === clase.materia ? "activo" : ""}" data-m="${J.esc(x)}">${J.esc(x)}</button>`).join("") + `<button data-otra="1" title="Escribir otra materia">＋ Otra</button>`;
+    $("#tabs").querySelectorAll("button[data-m]").forEach(b => b.onclick = () => { clase.materia = b.dataset.m; pintarTabs(); guardarClase(); if (window.JL && JL.listo) JL.recargar(); });
+    $("#tabs").querySelector("[data-otra]").onclick = () => {
+      const n = (prompt("Nombre de la materia o actividad:") || "").trim();
+      if (n) { clase.materia = n; pintarTabs(); guardarClase(); if (window.JL && JL.listo) JL.recargar(); }
+    };
   }
   function pintarClaseForm() {
     document.querySelectorAll("[data-campo]").forEach(i => { if (document.activeElement !== i) i.value = clase[i.dataset.campo] || ""; });
@@ -282,6 +320,11 @@
     }, 600);
   }
   document.querySelectorAll("[data-campo]").forEach(i => i.addEventListener("input", guardarClase));
+  $("#btnNuevaClase").onclick = () => {
+    if (!confirm("¿Limpiar tema, actividad y entregables para empezar una clase nueva?")) return;
+    ["tema", "actividad", "entregables"].forEach(k => { clase[k] = ""; document.querySelector(`[data-campo=${k}]`).value = ""; });
+    guardarClase();
+  };
 
   /* ---------- Selector de grupo (grupos reales del banco) ---------- */
   let gruposBanco = [];
@@ -302,18 +345,36 @@
   }
   $("#selGrupo").onchange = e => elegirGrupo(e.target.value);
 
-  /* ---------- Tareas ---------- */
-  async function pintarTareas() {
-    const rows = await J.cargarTareas(); J.renderTareas($("#tareas"), rows, true);
-    $("#tareas").querySelectorAll("button[data-id]").forEach(b => b.onclick = async () => {
-      await sb.from("jason_tareas").update({ hecha: true }).eq("id", b.dataset.id); pintarTareas();
+  /* ---------- Tareas: todo editable (título, detalle, fecha), marcar hecha y borrar ---------- */
+  async function pintarTareas(forzar) {
+    const caja = $("#tareas");
+    if (!forzar && caja.contains(document.activeElement)) return;      // no interrumpir mientras escribes
+    const { data } = await sb.from("jason_tareas").select("*").eq("aula", AULA).eq("hecha", false)
+      .order("fecha_entrega", { ascending: true, nullsFirst: false }).limit(40);
+    const rows = data || [];
+    caja.innerHTML = rows.length ? rows.map(t => `<div class="tarea-ed" data-id="${t.id}">
+        <input class="t-tit" value="${J.esc(t.titulo)}" placeholder="Tarea">
+        <input class="t-det" value="${J.esc(t.detalle || "")}" placeholder="Detalle (opcional)">
+        <div class="t-fila"><input class="t-fec" type="date" value="${t.fecha_entrega || ""}">
+          <button class="btn verde t-ok" title="Marcar como entregada">✓</button><button class="btn t-del" title="Borrar">🗑</button></div></div>`).join("")
+      : `<div class="vacio">Sin tareas pendientes 🎉</div>`;
+    caja.querySelectorAll(".tarea-ed").forEach(f => {
+      const id = f.dataset.id;
+      const guardar = async () => {
+        const titulo = f.querySelector(".t-tit").value.trim(); if (!titulo) return;
+        const { error } = await sb.from("jason_tareas").update({ titulo, detalle: f.querySelector(".t-det").value.trim(), fecha_entrega: f.querySelector(".t-fec").value || null }).eq("id", id);
+        if (error) toast("No se guardó: " + error.message);
+      };
+      f.querySelectorAll("input").forEach(i => i.addEventListener("change", guardar));
+      f.querySelector(".t-ok").onclick = async () => { await sb.from("jason_tareas").update({ hecha: true }).eq("id", id); pintarTareas(true); };
+      f.querySelector(".t-del").onclick = async () => { if (confirm("¿Borrar esta tarea?")) { await sb.from("jason_tareas").delete().eq("id", id); pintarTareas(true); } };
     });
   }
   $("#formTarea").onsubmit = async e => {
     e.preventDefault();
-    const { error } = await sb.from("jason_tareas").insert({ aula: AULA, titulo: $("#tTitulo").value.trim(), fecha_entrega: $("#tFecha").value || null });
+    const { error } = await sb.from("jason_tareas").insert({ aula: AULA, titulo: $("#tTitulo").value.trim(), detalle: $("#tDetalle").value.trim(), fecha_entrega: $("#tFecha").value || null });
     if (error) { toast("Error: " + error.message); return; }
-    $("#tTitulo").value = ""; $("#tFecha").value = ""; pintarTareas();
+    $("#tTitulo").value = ""; $("#tDetalle").value = ""; $("#tFecha").value = ""; pintarTareas(true);
   };
 
   /* ---------- Arranque ---------- */
@@ -323,12 +384,13 @@
     const e = await J.cargarEstado();
     if (e) { if (["baja", "media", "alta"].includes(e.sensibilidad)) sens = e.sensibilidad; mostrarBanco = e.mostrar_banco; }
     clase = await J.cargarClase(); pintarClaseForm(); gruposBanco = await J.gruposDelBanco(); pintarSelGrupo();
-    pintar(); pintarTareas(); J.iniciarBanco($("#banco"), () => clase, (n, cl) => {
+    pintar(); pintarTareas(true); J.iniciarBanco($("#banco"), () => clase, (n, cl) => {
       $("#bancoInfo").textContent = n ? `Grupo ${cl.grado || ""}${cl.grupo || ""}: ${n} alumnos en el banco` : `Grupo ${cl.grado || ""}${cl.grupo || ""}: sin banco de clase (la pantalla pública no mostrará nada)`;
       if (!n) $("#banco").innerHTML = "";
     });
+    JL.init({ toast, publicar, getMateria: () => clase.materia || "", getClase: () => clase });
     J.iniciarOnda($("#ondaL"), () => nivelPct); J.iniciarOnda($("#ondaR"), () => nivelPct);
-    J.suscribir("jason_tareas", pintarTareas);
+    J.suscribir("jason_tareas", () => pintarTareas());
     setInterval(() => { if (!micActivo) publicar(); }, 2000);   // latido aunque el micrófono esté apagado
     publicar(true);
   }

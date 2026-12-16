@@ -123,6 +123,27 @@
     o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.32);
   }
 
+  /* ---------- Voz de Jason (síntesis del navegador) y fecha local ---------- */
+  let vozEs = null;
+  const elegirVoz = () => { try { const vs = speechSynthesis.getVoices(); vozEs = vs.find(v => /es[-_]MX/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang)) || null; } catch (e) { } };
+  if ("speechSynthesis" in window) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
+  function hablar(texto) {
+    return new Promise(res => {
+      if (!("speechSynthesis" in window) || !texto) return res();
+      try {
+        speechSynthesis.cancel(); elegirVoz();
+        const u = new SpeechSynthesisUtterance(texto);
+        if (vozEs) u.voice = vozEs; u.lang = vozEs ? vozEs.lang : "es-MX";
+        u.rate = C.VOZ_VELOCIDAD || 0.95; u.pitch = C.VOZ_TONO || 0.9;
+        let ok = false; const fin = () => { if (!ok) { ok = true; clearTimeout(t); res(); } };
+        const t = setTimeout(fin, Math.max(3500, texto.length * 130));    // por si el navegador no avisa que terminó
+        u.onend = fin; u.onerror = fin; speechSynthesis.speak(u);
+      } catch (e) { res(); }
+    });
+  }
+  const callar = () => { try { speechSynthesis.cancel(); } catch (e) { } };
+  const fechaLocal = (d = new Date()) => { const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+
   /* ---------- Onda de audio decorativa ---------- */
   function iniciarOnda(el, getNivel) {
     el.innerHTML = Array.from({ length: 22 }, () => "<i></i>").join("");
@@ -226,5 +247,5 @@
   }
 
   window.J = { C, AULA, sb, $, esc, MENSAJES, ZONAS, ZONA_ESTADO, zonaDe, umbrales, posNivel, dinoSVG, gaugeHTML, setGauge, aplicarEstado,
-    activarSonido, gruñir, blip, iniciarOnda, iniciarBanco, gruposDelBanco, norm, renderTareas, cargarTareas, cargarClase, cargarEstado, suscribir, reloj, fmtFecha };
+    activarSonido, gruñir, blip, hablar, callar, fechaLocal, iniciarOnda, iniciarBanco, gruposDelBanco, norm, renderTareas, cargarTareas, cargarClase, cargarEstado, suscribir, reloj, fmtFecha };
 })();

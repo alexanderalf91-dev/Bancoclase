@@ -32,6 +32,12 @@
     <div class="centro">
       <h1>¡Hola! Soy Jason</h1>
       <p class="sub"></p>
+      <div class="lista-banner" id="listaBanner" hidden>
+        <small>PASANDO LISTA</small>
+        <div class="lb-nombre" id="lbNombre"></div>
+        <div class="lb-pide" id="lbPide">Cuando escuches tu nombre, contesta: <b>¡Presente!</b></div>
+        <small id="lbCont"></small>
+      </div>
       <div class="dino-wrap" id="dino"></div>
       <div class="mensaje"></div>
       <div class="onda-fila"><div class="onda" id="ondaL"></div><div class="onda" id="ondaR"></div></div>
@@ -59,19 +65,27 @@
   $("#gauge").innerHTML = J.gaugeHTML();
   J.reloj($("#reloj"));
 
-  let est = { estado: "calmo", nivel: 0, sensibilidad: 50, silenciado: false, escuchando: false, mostrar_banco: true };
+  let est = { estado: "calmo", nivel: 0, sensibilidad: 50, silenciado: false, escuchando: false, mostrar_banco: true, lista_activa: false, llamando: "", lista_actual: 0, lista_total: 0, llamar_seq: 0, llamar_voz: "", voz_publica: false };
+  let seqHablado = null;
   let claseActual = null, ultimoAct = null, ultimoRx = 0, estadoVisual = "calmo";
   J.iniciarOnda($("#ondaL"), () => (estadoVisual === "calmo" ? est.nivel * 0.4 : est.nivel));
   J.iniciarOnda($("#ondaR"), () => (estadoVisual === "calmo" ? est.nivel * 0.4 : est.nivel));
 
   function pintar() {
     const sinSenal = Date.now() - ultimoRx > 20000;
-    const nuevo = sinSenal ? "calmo" : est.estado;
+    const enLista = !sinSenal && est.lista_activa;
+    const nuevo = (sinSenal || enLista) ? "calmo" : est.estado;
     if (nuevo !== estadoVisual) {
       if (nuevo === "enojado") J.gruñir(); else if (nuevo === "alerta") J.blip();
       estadoVisual = nuevo;
     }
     J.aplicarEstado(app, estadoVisual);
+    $("#listaBanner").hidden = !enLista;
+    if (enLista) {
+      $("#lbNombre").textContent = est.llamando || "";
+      $("#lbCont").textContent = est.lista_total ? `${est.lista_actual} de ${est.lista_total}` : "";
+      app.querySelector(".mensaje").textContent = "Pasando lista 📋"; app.querySelector(".sub").textContent = "Escucha tu nombre y contesta presente.";
+    }
     J.setGauge($("#gauge"), (sinSenal || !est.escuchando || est.silenciado) ? 0 : est.nivel);
     $("#reglaGrande").textContent = J.ZONAS[J.ZONA_ESTADO[estadoVisual]].regla;
     $("#panelBanco").style.visibility = est.mostrar_banco ? "visible" : "hidden";
@@ -84,7 +98,11 @@
   function recibir(row) {
     if (!row) return;
     if (row.actualizado !== ultimoAct) { ultimoAct = row.actualizado; ultimoRx = Date.now(); }
-    est = { ...est, ...row }; pintar();
+    est = { ...est, ...row };
+    // Voz de Jason desde esta pantalla (solo si el maestro lo activó): habla cuando cambia el número de llamado
+    if (seqHablado === null) seqHablado = est.llamar_seq;
+    else if (est.llamar_seq !== seqHablado) { seqHablado = est.llamar_seq; if (est.voz_publica && est.llamar_voz) J.hablar(est.llamar_voz); }
+    pintar();
   }
 
   async function pintarClase() {
@@ -92,7 +110,7 @@
     $("#aulaTxt").textContent = `Aula ${c.grado || ""} ${c.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
     const ents = (c.entregables || "").split("\n").map(s => s.trim()).filter(Boolean);
     $("#agenda").innerHTML = `
-      <div class="tabs">${C.MATERIAS.map(m => `<span class="${m === c.materia ? "activo" : ""}">${J.esc(m)}</span>`).join("")}</div>
+      <div class="tabs">${(C.MATERIAS.includes(c.materia) || !c.materia ? C.MATERIAS : [...C.MATERIAS, c.materia]).map(m => `<span class="${m === c.materia ? "activo" : ""}">${J.esc(m)}</span>`).join("")}</div>
       <div class="dos"><div><small>GRUPO</small><div class="campo">${J.esc(c.grupo)}</div></div><div><small>GRADO</small><div class="campo">${J.esc(c.grado)}</div></div></div>
       <small>TEMA</small><div class="campo">${J.esc(c.tema) || "—"}</div>
       <small>ACTIVIDAD</small><div class="campo">${J.esc(c.actividad) || "—"}</div>
@@ -110,7 +128,7 @@
     // Respaldo si el tiempo real falla
     setInterval(async () => recibir(await J.cargarEstado()), 5000);
     setInterval(pintar, 3000);
-    setInterval(() => { pintarClase(); pintarTareas(); }, 60000);
+    setInterval(() => { pintarClase(); pintarTareas(); }, 15000);
   }
   init();
 
