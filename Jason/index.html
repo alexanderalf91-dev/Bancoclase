@@ -89,7 +89,7 @@
     J.setGauge($("#gauge"), (sinSenal || !est.escuchando || est.silenciado) ? 0 : est.nivel);
     $("#reglaGrande").textContent = J.ZONAS[J.ZONA_ESTADO[estadoVisual]].regla;
     $("#panelBanco").style.visibility = est.mostrar_banco ? "visible" : "hidden";
-    const p = $("#pill");
+    const p = $("#pill"); p.title = "Aula interna: " + J.AULA;
     if (sinSenal)            { p.className = "pill sin"; p.textContent = "SIN SEÑAL DEL MAESTRO"; }
     else if (est.silenciado) { p.className = "pill off"; p.textContent = "DETECCIÓN EN PAUSA"; }
     else if (est.escuchando) { p.className = "pill";     p.textContent = "SISTEMA ACTIVO • ESCUCHANDO"; }

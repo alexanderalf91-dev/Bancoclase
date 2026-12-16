@@ -28,6 +28,8 @@
     <button class="chip" id="chCam">Cámara OFF</button>
     <button class="chip" id="chVoz">Voz OFF</button>
     <button class="chip on" id="chMon">Monedas ON</button>
+    <span class="chip" id="syncBadge" title="Estado de la sincronización con la pantalla de los alumnos">☁ Conectando…</span>
+    <button class="chip" id="btnProbar" title="Comprueba qué está viendo la pantalla de los alumnos">🔄 Probar conexión</button>
   </div>
 
   <main>
@@ -187,7 +189,7 @@
       sinColsLista = true; toast("Falta correr supabase_lista.sql en Supabase para el pase de lista");
       ({ error } = await sb.from("jason_estado").upsert(Object.fromEntries(Object.entries(fila).filter(([k]) => !(k in extra)))));
     }
-    if (error) console.warn("publicar:", error.message);
+    setSync(error); if (error) console.warn("publicar:", error.message);
   }
   let deb; const publicarDeb = () => { clearTimeout(deb); deb = setTimeout(() => publicar(true), 250); };
 
@@ -309,16 +311,16 @@
     $("#aulaTxt").textContent = `Aula ${clase.grado || ""}${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
     pintarTabs();
   }
-  let debC; function guardarClase() {
-    clearTimeout(debC);
-    debC = setTimeout(async () => {
-      document.querySelectorAll("[data-campo]").forEach(i => clase[i.dataset.campo] = i.value);
-      const { error } = await sb.from("jason_clase").upsert({ aula: AULA, materia: clase.materia, grupo: clase.grupo, grado: clase.grado,
-        tema: clase.tema, actividad: clase.actividad, entregables: clase.entregables, actualizado: new Date().toISOString() });
-      if (error) toast("No se guardó: " + error.message);
-      $("#aulaTxt").textContent = `Aula ${clase.grado || ""}${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
-    }, 600);
+  async function guardarClaseYa() {
+    document.querySelectorAll("[data-campo]").forEach(i => clase[i.dataset.campo] = i.value);
+    const { error } = await sb.from("jason_clase").upsert({ aula: AULA, materia: clase.materia, grupo: clase.grupo, grado: clase.grado,
+      tema: clase.tema, actividad: clase.actividad, entregables: clase.entregables, actualizado: new Date().toISOString() });
+    setSync(error);
+    if (error) toast("No se guardó: " + error.message);
+    $("#aulaTxt").textContent = `Aula ${clase.grado || ""}${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
+    return error;
   }
+  let debC; function guardarClase() { clearTimeout(debC); debC = setTimeout(guardarClaseYa, 600); }
   document.querySelectorAll("[data-campo]").forEach(i => i.addEventListener("input", guardarClase));
   $("#btnNuevaClase").onclick = () => {
     if (!confirm("¿Limpiar tema, actividad y entregables para empezar una clase nueva?")) return;
@@ -363,7 +365,7 @@
       const guardar = async () => {
         const titulo = f.querySelector(".t-tit").value.trim(); if (!titulo) return;
         const { error } = await sb.from("jason_tareas").update({ titulo, detalle: f.querySelector(".t-det").value.trim(), fecha_entrega: f.querySelector(".t-fec").value || null }).eq("id", id);
-        if (error) toast("No se guardó: " + error.message);
+        setSync(error); if (error) toast("No se guardó: " + error.message);
       };
       f.querySelectorAll("input").forEach(i => i.addEventListener("change", guardar));
       f.querySelector(".t-ok").onclick = async () => { await sb.from("jason_tareas").update({ hecha: true }).eq("id", id); pintarTareas(true); };
@@ -373,9 +375,37 @@
   $("#formTarea").onsubmit = async e => {
     e.preventDefault();
     const { error } = await sb.from("jason_tareas").insert({ aula: AULA, titulo: $("#tTitulo").value.trim(), detalle: $("#tDetalle").value.trim(), fecha_entrega: $("#tFecha").value || null });
-    if (error) { toast("Error: " + error.message); return; }
+    setSync(error); if (error) { toast("Error: " + error.message); return; }
     $("#tTitulo").value = ""; $("#tDetalle").value = ""; $("#tFecha").value = ""; pintarTareas(true);
   };
+
+
+  /* ---------- Sincronización con la pantalla de alumnos: aviso y prueba ---------- */
+  function setSync(error) {
+    const b = $("#syncBadge"); if (!b) return;
+    if (error) { b.className = "chip mal"; b.textContent = "⚠ No se está guardando"; b.title = error.message || String(error); window.__syncErr = b.title; }
+    else { b.className = "chip on"; b.textContent = "☁ Sincronizado con la pantalla de alumnos"; b.title = "Todo lo que cambies se envía a la pantalla de los alumnos"; window.__syncErr = ""; }
+  }
+  $("#syncBadge").onclick = () => { if (window.__syncErr) alert("No se está guardando.\n\nMotivo: " + window.__syncErr + "\n\nSi dice que no existe una tabla o columna, corre supabase_completo.sql en Supabase. Si habla de permisos o sesión, cierra esta página y vuelve a iniciar sesión."); };
+  async function probarConexion() {
+    toast("Probando…");
+    const e1 = await guardarClaseYa(); await publicar(true);
+    if (e1) { alert("❌ No se pudo guardar en Supabase.\n\nMotivo: " + e1.message); return; }
+    // Lee como lo hace la pantalla de los alumnos: sin iniciar sesión
+    const anon = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+    const [c, e] = await Promise.all([anon.from("jason_clase").select("*").eq("aula", AULA).maybeSingle(), anon.from("jason_estado").select("*").eq("aula", AULA).maybeSingle()]);
+    const lineas = [`Aula interna: "${AULA}" (la pantalla de alumnos debe usar la misma)`];
+    let ok = true;
+    if (c.error) { ok = false; lineas.push("❌ La pantalla de alumnos NO puede leer la clase: " + c.error.message); }
+    else if (!c.data) { ok = false; lineas.push("❌ La pantalla de alumnos no encuentra datos de esta aula. Revisa que abra index.html SIN ?aula=… distinto y que config.js sea el mismo."); }
+    else if ((c.data.tema || "") !== (clase.tema || "") || (c.data.actividad || "") !== (clase.actividad || "") || (c.data.materia || "") !== (clase.materia || "")) { ok = false; lineas.push("❌ Lo que ven los alumnos NO coincide con lo que tienes aquí (materia/tema/actividad)."); }
+    else lineas.push(`✅ Clase: los alumnos ven "${c.data.materia}" · ${c.data.tema ? "tema: " + c.data.tema : "(sin tema)"}`);
+    if (e.error) { ok = false; lineas.push("❌ No puede leer el estado: " + e.error.message); }
+    else if (!e.data) { ok = false; lineas.push("❌ No hay señal publicada para esta aula."); }
+    else { const s = Math.round((Date.now() - new Date(e.data.actualizado)) / 1000); lineas.push(s < 20 ? `✅ Señal en vivo (hace ${s} s)` : `⚠ Última señal hace ${s} s`); if (s >= 20) ok = false; }
+    alert((ok ? "✅ TODO BIEN\n\n" : "⚠ HAY UN PROBLEMA\n\n") + lineas.join("\n") + (ok ? "\n\nSi la pantalla de alumnos no cambia, recárgala con Ctrl + Shift + R." : ""));
+  }
+  $("#btnProbar").onclick = probarConexion;
 
   /* ---------- Arranque ---------- */
   let arrancado = false;

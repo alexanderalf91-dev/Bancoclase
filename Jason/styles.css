@@ -196,3 +196,5 @@ nav.barra button.activo{color:var(--cyan);text-shadow:0 0 8px var(--cyan)}
 .l-fila.actual{outline:2px solid var(--cyan)}
 .chk{display:flex;gap:6px;align-items:flex-start;color:var(--mut);font-size:.75rem;margin-top:6px;cursor:pointer}
 .pasando-lista #app{--glow:#38e1ff}
+.chip.mal{border-color:var(--bad);color:var(--bad);box-shadow:0 0 8px rgba(255,90,95,.5)}
+.chips{flex-wrap:wrap}
