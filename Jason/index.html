@@ -18,6 +18,16 @@
   <main>
     <!-- Izquierda: reglas del momento (arriba) + Banco Escolar (abajo) -->
     <div class="col fondo">
+      <section class="panel panel-act" id="panelAct" hidden>
+        <h3>Actividad</h3>
+        <div id="actTexto" class="act-texto"></div>
+        <div id="relojBox" class="reloj-box" hidden>
+          <div class="reloj-num" id="relojNum">--:--</div>
+          <div class="reloj-barra"><i id="relojBarra"></i></div>
+          <div class="reloj-msg" id="relojMsg"></div>
+        </div>
+        <div class="monedas-meta" id="monedasMeta" hidden></div>
+      </section>
       <section class="panel">
         <h3>Semáforo del aula</h3>
         <div id="reglaGrande" style="font-size:1.15rem;font-weight:700"></div>
@@ -57,6 +67,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="jason-core.js"></script>
+<script src="reloj.js"></script>
 <script>
 (() => {
   const { C, J: _ , $ } = { C: J.C, J, $: J.$ };
@@ -116,12 +127,14 @@
       <small>ACTIVIDAD</small><div class="campo">${J.esc(c.actividad) || "—"}</div>
       <small>ENTREGABLES DE HOY</small>
       <div class="campo">${ents.length ? `<ul class="lista-ent">${ents.map(e => `<li>${J.esc(e)}</li>`).join("")}</ul>` : "—"}</div>`;
+    if (window.RELOJ && RELOJ.repintar) RELOJ.repintar();
   }
   async function pintarTareas() { J.renderTareas($("#tareas"), await J.cargarTareas(), false); }
 
   async function init() {
     recibir(await J.cargarEstado()); pintar();
     await pintarClase(); pintarTareas(); J.iniciarBanco($("#banco"), () => claseActual);
+    RELOJ.initPublico({ getClase: () => claseActual, hayBanco: () => est.mostrar_banco && !$("#panelBanco").classList.contains("sin-banco") });
     J.suscribir("jason_estado", p => { if (p.new && p.new.aula === J.AULA) recibir(p.new); });
     J.suscribir("jason_clase", pintarClase);
     J.suscribir("jason_tareas", pintarTareas);

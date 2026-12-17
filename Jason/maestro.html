@@ -28,6 +28,7 @@
     <button class="chip" id="chCam">Cámara OFF</button>
     <button class="chip" id="chVoz">Voz OFF</button>
     <button class="chip on" id="chMon">Monedas ON</button>
+    <button class="chip" id="chReporte">📝 Reporte</button>
     <span class="chip" id="syncBadge" title="Estado de la sincronización con la pantalla de los alumnos">☁ Conectando…</span>
     <button class="chip" id="btnProbar" title="Comprueba qué está viendo la pantalla de los alumnos">🔄 Probar conexión</button>
   </div>
@@ -58,6 +59,34 @@
         <label class="chk" title="El navegador procesa el audio para entender la voz"><input type="checkbox" id="lCmd"> 🎤 Escuchar “Jason, pasa lista”</label>
         <div class="fila-btn"><input type="month" id="lMes" class="campo"><button class="btn" id="lExport" type="button">⬇ Excel del mes</button></div>
       </section>
+
+      <details class="panel" id="panelReporte">
+        <summary><h3>📝 Reporte de desempeño</h3></summary>
+        <div class="fila-btn"><button class="btn" id="rAjBtn" type="button">⚙ Conectar IA</button><button class="btn" id="rNuevo" type="button">🆕 Nuevo reporte</button></div>
+        <div id="rAjustes" class="r-aj" hidden>
+          <select id="rProv" class="campo"><option value="gemini">Gemini (Google)</option><option value="claude">Claude (Anthropic)</option></select>
+          <input id="rKey" class="campo" type="password" placeholder="Pega aquí tu clave de la IA" autocomplete="off">
+          <div class="nota-banco" id="rAyudaKey"></div>
+          <input id="rDoc" class="campo" type="text" placeholder="Tu nombre (aparece como docente en el reporte)">
+          <div class="fila-btn"><button class="btn verde" id="rGuardar" type="button">Guardar</button><button class="btn" id="rProbar" type="button">Probar conexión</button></div>
+          <div class="nota-banco" id="rAjEstado"></div>
+          <div class="nota-banco">La clave se queda solo en este navegador. A la IA se le envía únicamente el primer nombre del alumno y lo que tú dictas.</div>
+        </div>
+        <input id="rFiltro" class="campo" type="text" placeholder="Buscar alumno por nombre…">
+        <select id="rAlumno" class="campo"><option value="">— Elige al alumno —</option></select>
+        <div class="nota-banco"><span id="rGG"></span> <span id="rAyudaAl"></span></div>
+        <div class="r-lbl">Asignaturas del reporte</div>
+        <div id="rAsig" class="r-asig"></div>
+        <div class="r-lbl">Situación del alumno (dicta o escribe)</div>
+        <textarea id="rDictado" class="campo" rows="6" placeholder="Cuéntale a Jason cómo va el alumno: conducta, convivencia, lectura, informática, apoyo de casa…"></textarea>
+        <div class="fila-btn"><button class="btn" id="rMic" type="button">🎤 Dictar</button><button class="btn verde" id="rGenerar" type="button">✨ Generar reporte</button></div>
+        <div class="nota-banco" id="rEstado"></div>
+        <div id="rResultado" hidden>
+          <div id="rEditor" class="r-editor"></div>
+          <button class="btn verde" id="rDescargar" type="button" style="width:100%;margin-top:8px">⬇ Descargar Word</button>
+        </div>
+      </details>
+
       <section class="panel cam">
         <h3>Monitoreo de aula (cámara)</h3>
         <video id="video" autoplay playsinline muted></video>
@@ -115,6 +144,22 @@
         <div class="fila-btn"><button class="btn" id="btnNuevaClase" type="button">🧹 Nueva clase (limpiar tema, actividad y entregables)</button></div>
       </section>
 
+      <section class="panel" id="panelReloj">
+        <h3>⏱ Reloj de la actividad</h3>
+        <div class="rl-num" id="rlNum">--:--</div>
+        <div class="reloj-barra"><i id="rlBarra"></i></div>
+        <div class="fila-btn" id="rlRapidos">
+          <button class="btn" data-min="5" type="button">5</button><button class="btn" data-min="10" type="button">10</button><button class="btn" data-min="15" type="button">15</button><button class="btn" data-min="20" type="button">20</button><button class="btn" data-min="30" type="button">30 min</button>
+        </div>
+        <div class="fila-btn"><input id="rlMin" class="campo" type="number" min="1" max="240" placeholder="Otros minutos"><button class="btn verde" id="rlIniciar" type="button">▶ Iniciar</button></div>
+        <div class="fila-btn"><button class="btn" id="rlPausa" type="button">⏸ Pausar</button><button class="btn" id="rlMas" type="button">＋5 min</button><button class="btn" id="rlParar" type="button">⏹ Quitar</button></div>
+        <small>🪙 MONEDAS A GANAR CON ESTA ACTIVIDAD (vacío = no se muestra)</small>
+        <input id="rlMonedas" class="campo" type="number" min="0" max="9999" placeholder="Ej. 10">
+        <div class="nota-banco" id="rlMsg"></div>
+        <div class="nota-banco">En la pantalla de alumnos, Jason avisa 5 minutos antes y suena al terminar (la pantalla pública debe tener el sonido activado). Las monedas solo se ven en grupos con banco.</div>
+      </section>
+
+
       <section class="panel">
         <h3>Tareas pendientes a entregar</h3>
         <div id="tareas"></div>
@@ -143,6 +188,10 @@
 <script src="config.js"></script>
 <script src="jason-core.js"></script>
 <script src="lista.js"></script>
+<script src="reloj.js"></script>
+<script src="ia.js"></script>
+<script src="reportes.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script>
 (() => {
@@ -239,7 +288,7 @@
     dbSuav = dbSuav * 0.6 + db * 0.4;
 
     const propio = Date.now() < ignorarHasta;                 // mientras Jason gruñe, no se escucha
-    const ignorar = silenciado || propio || calibrando || (window.JL && JL.activa);
+    const ignorar = silenciado || propio || calibrando || ((window.JL && JL.activa) || (window.REP && REP.activa));
     if (calibrando) { calMuestras.push(dbSuav); if (Date.now() > calFin) { piso = calMuestras.reduce((a, b) => a + b, 0) / calMuestras.length; calibrando = false; toast("Calibrado ✔"); } }
     if (piso === null) piso = dbSuav;
     if (!ignorar) { if (dbSuav < piso) piso = dbSuav; else piso += (dbSuav - piso) * 0.002; }
@@ -259,7 +308,7 @@
     else if (sE >= C.BUFFER_ENOJO_S || (estadoActual === "enojado" && sE >= 1)) nuevo = "enojado";
     else if (sA >= C.BUFFER_ALERTA_S || (estadoActual === "alerta" && sA >= 0.8)) nuevo = "alerta";
     else nuevo = "calmo";
-    if ((silenciado || (window.JL && JL.activa)) && forzado.hasta <= Date.now()) nuevo = "calmo";
+    if ((silenciado || ((window.JL && JL.activa) || (window.REP && REP.activa))) && forzado.hasta <= Date.now()) nuevo = "calmo";
 
     if (nuevo !== estadoActual) {
       if (nuevo === "enojado") ignorarHasta = Date.now() + C.GROWL_MS + 800;
@@ -323,9 +372,9 @@
   let debC; function guardarClase() { clearTimeout(debC); debC = setTimeout(guardarClaseYa, 600); }
   document.querySelectorAll("[data-campo]").forEach(i => i.addEventListener("input", guardarClase));
   $("#btnNuevaClase").onclick = () => {
-    if (!confirm("¿Limpiar tema, actividad y entregables para empezar una clase nueva?")) return;
+    if (!confirm("¿Limpiar tema, actividad, entregables, reloj y monedas para empezar una clase nueva?")) return;
     ["tema", "actividad", "entregables"].forEach(k => { clase[k] = ""; document.querySelector(`[data-campo=${k}]`).value = ""; });
-    guardarClase();
+    guardarClase(); if (window.RELOJ && RELOJ.limpiar) RELOJ.limpiar();
   };
 
   /* ---------- Selector de grupo (grupos reales del banco) ---------- */
@@ -418,7 +467,9 @@
       $("#bancoInfo").textContent = n ? `Grupo ${cl.grado || ""}${cl.grupo || ""}: ${n} alumnos en el banco` : `Grupo ${cl.grado || ""}${cl.grupo || ""}: sin banco de clase (la pantalla pública no mostrará nada)`;
       if (!n) $("#banco").innerHTML = "";
     });
-    JL.init({ toast, publicar, getMateria: () => clase.materia || "", getClase: () => clase });
+    RELOJ.initMaestro({ ignorarAudio: ms => { ignorarHasta = Math.max(ignorarHasta, Date.now() + ms); } });
+    const ctxR = { toast, publicar, getMateria: () => clase.materia || "", getClase: () => clase };
+    JL.init(ctxR).then(() => REP.init(ctxR), () => REP.init(ctxR));
     J.iniciarOnda($("#ondaL"), () => nivelPct); J.iniciarOnda($("#ondaR"), () => nivelPct);
     J.suscribir("jason_tareas", () => pintarTareas());
     setInterval(() => { if (!micActivo) publicar(); }, 2000);   // latido aunque el micrófono esté apagado

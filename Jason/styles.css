@@ -198,3 +198,39 @@ nav.barra button.activo{color:var(--cyan);text-shadow:0 0 8px var(--cyan)}
 .pasando-lista #app{--glow:#38e1ff}
 .chip.mal{border-color:var(--bad);color:var(--bad);box-shadow:0 0 8px rgba(255,90,95,.5)}
 .chips{flex-wrap:wrap}
+
+/* Reporte de desempeño */
+details.panel>summary{cursor:pointer;list-style:none}details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary h3{margin:0 0 8px}
+details.panel[open]>summary h3{color:var(--cyan)}
+#panelReporte .campo,#panelReporte .btn{margin-top:6px}
+.r-lbl{color:var(--mut);font-size:.72rem;margin-top:8px}
+.r-asig{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chk-chip{display:flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:.8rem;cursor:pointer}
+.r-aj{border:1px dashed var(--line);border-radius:10px;padding:8px;margin-top:6px}
+.r-editor textarea{width:100%;resize:vertical;font-size:.85rem}
+.r-col h4{margin:10px 0 0;font-size:.8rem;color:var(--cyan)}
+#rMic.grab{border-color:#ff5252;color:#ff8a8a}
+.nota-banco.mal{color:#ff8a8a}
+.nota-banco a{color:var(--cyan)}
+
+/* Actividad grande + reloj (pantalla de alumnos) */
+.col.fondo>.panel-act{margin-bottom:auto}
+.panel-act[hidden]{display:none!important}
+.act-texto{font-weight:800;line-height:1.15;color:#fff;max-height:30vh;min-height:4.5rem;overflow:hidden;white-space:pre-wrap;word-break:break-word;font-size:56px}
+.reloj-box{margin-top:10px}
+.reloj-num,.rl-num{font-family:"Orbitron","Segoe UI",monospace;font-weight:800;text-align:center;font-size:clamp(3rem,7vw,5.6rem);line-height:1;color:var(--ok);text-shadow:0 0 18px currentColor;letter-spacing:.04em}
+.rl-num{font-size:2.4rem;margin:2px 0 6px}
+.reloj-box[data-nivel=amarillo] .reloj-num,.rl-num.amarillo{color:#ffd23f}
+.reloj-box[data-nivel=rojo] .reloj-num,.rl-num.rojo,.reloj-box[data-nivel=fin] .reloj-num,.rl-num.fin{color:#ff5252}
+.reloj-box[data-nivel=fin] .reloj-num{animation:parpadeo .8s infinite}
+.reloj-barra{height:12px;border-radius:8px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:8px}
+.reloj-barra i{display:block;height:100%;width:100%;background:currentColor;border-radius:8px;transition:width .3s linear;color:var(--ok)}
+.reloj-box[data-nivel=amarillo] .reloj-barra i{color:#ffd23f}.reloj-box[data-nivel=rojo] .reloj-barra i,.reloj-box[data-nivel=fin] .reloj-barra i{color:#ff5252}
+.reloj-msg{text-align:center;color:var(--mut);margin-top:6px;font-size:1rem;min-height:1.2em}
+.monedas-meta{margin-top:10px;text-align:center;font-size:1.35rem;font-weight:700;color:#ffd23f;border:1px solid rgba(255,210,63,.5);border-radius:10px;padding:6px 8px;background:rgba(255,210,63,.08)}
+.monedas-meta b{font-size:1.9rem}
+.panel-act.aviso{box-shadow:0 0 0 3px #ffd23f,0 0 30px #ffd23f;animation:parpadeo 1s 5}
+.panel-act.tiempo{box-shadow:0 0 0 3px #ff5252,0 0 30px #ff5252;animation:parpadeo .8s 15}
+@keyframes parpadeo{50%{opacity:.45}}
+#panelReloj .btn{margin-top:6px}

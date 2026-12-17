@@ -123,6 +123,17 @@
     o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.32);
   }
 
+  // Aviso de fin de tiempo: tres campanadas
+  function alarma() {
+    if (!actx) return;
+    [0, 0.55, 1.1].forEach(dt => {
+      const t = actx.currentTime + dt, o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain();
+      o.type = "sine"; o.frequency.value = 880; o2.type = "sine"; o2.frequency.value = 1320;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+      o.connect(g); o2.connect(g); g.connect(actx.destination); o.start(t); o2.start(t); o.stop(t + 0.95); o2.stop(t + 0.95);
+    });
+  }
+
   /* ---------- Voz de Jason (síntesis del navegador) y fecha local ---------- */
   let vozEs = null;
   const elegirVoz = () => { try { const vs = speechSynthesis.getVoices(); vozEs = vs.find(v => /es[-_]MX/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang)) || null; } catch (e) { } };
@@ -247,5 +258,5 @@
   }
 
   window.J = { C, AULA, sb, $, esc, MENSAJES, ZONAS, ZONA_ESTADO, zonaDe, umbrales, posNivel, dinoSVG, gaugeHTML, setGauge, aplicarEstado,
-    activarSonido, gruñir, blip, hablar, callar, fechaLocal, iniciarOnda, iniciarBanco, gruposDelBanco, norm, renderTareas, cargarTareas, cargarClase, cargarEstado, suscribir, reloj, fmtFecha };
+    activarSonido, gruñir, blip, alarma, hablar, callar, fechaLocal, iniciarOnda, iniciarBanco, gruposDelBanco, norm, renderTareas, cargarTareas, cargarClase, cargarEstado, suscribir, reloj, fmtFecha };
 })();
