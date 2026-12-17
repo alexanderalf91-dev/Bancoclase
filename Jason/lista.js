@@ -217,18 +217,20 @@
     const g = grupos.find(x => x.grado === NUM[m[1]] && x.grupo.toLowerCase() === m[2]);
     if (g) { $("#lGrupo").value = g.k; localStorage.setItem("jl_grupo", g.k); cargarMarcas(); }
   }
+  let extraCmds = [], cmdPausa = false;
   function manejarComando(t) {
     if (L.activa) return;
+    for (const f of extraCmds) { try { if (f(t)) return; } catch (e) { console.error(e); } }
     if (/\b(jason|yeison|jeison|jaison|yason|hayson|json)\b/.test(t) && /\blista\b/.test(t) && /\b(pasa|pasar|pase|saca|sacar|saque|empieza|empezar|inicia|iniciar|toma|tomar)\b/.test(t)) {
       grupoDeTexto(t); iniciar();
     }
   }
   function cmdArrancar() {
-    if (!cmdOn || L.activa || cmdRec || !SR) return;
+    if (!cmdOn || cmdPausa || L.activa || cmdRec || !SR) return;
     const r = new SR(); cmdRec = r; r.lang = "es-MX"; r.continuous = true; r.interimResults = false;
     r.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) manejarComando(norm(e.results[i][0].transcript)); };
     r.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { cmdOn = false; $("#lCmd").checked = false; ctx.toast("Sin permiso de micrófono para comandos de voz"); } };
-    r.onend = () => { cmdRec = null; if (cmdOn && !L.activa) setTimeout(cmdArrancar, 400); };
+    r.onend = () => { cmdRec = null; if (cmdOn && !cmdPausa && !L.activa) setTimeout(cmdArrancar, 400); };
     try { r.start(); } catch (e) { cmdRec = null; }
   }
   function cmdParar() { if (cmdRec) { const r = cmdRec; cmdRec = null; try { r.abort(); } catch (e) { } } }
@@ -290,5 +292,22 @@
     });
     pintarEstado(); await cargarMarcas(); L.listo = true;
   };
+  // Ganchos para otras funciones (reportes): lista de alumnos y comandos de voz compartidos
+  L.alumnos = () => alumnos.slice();
+  L.grupos = () => grupos.slice();
+  L.norm = norm;
+  L.registrarComando = f => { extraCmds.push(f); };
+  L.pausarComandos = () => { cmdPausa = true; cmdParar(); };
+  L.reanudarComandos = () => { cmdPausa = false; if (cmdOn) setTimeout(cmdArrancar, 300); };
+  L.comandosActivos = () => cmdOn;
+  // Elegir en el pase de lista el grupo que se eligió en la clase (por grado+grupo, o por el nombre del grupo del banco)
+  L.seleccionar = (grado, grupo) => {
+    const n = x => norm(String(x || "").replace(/°/g, ""));
+    let g = grupos.find(x => n(x.grado) === n(grado) && n(x.grupo) === n(grupo));
+    if (!g && grupo) { const c = grupos.filter(x => n(x.grado + x.grupo) === n(grupo) || n(x.grado + " " + x.grupo) === n(grupo)); if (c.length === 1) g = c[0]; }
+    if (!g || L.activa || !$("#lGrupo")) return false;
+    $("#lGrupo").value = g.k; localStorage.setItem("jl_grupo", g.k); cargarMarcas(); return true;
+  };
+  L.version = 2;
   L.recargar = cargarMarcas;                  // al cambiar la materia
 })();

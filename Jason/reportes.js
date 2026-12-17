@@ -78,7 +78,9 @@
   /* ================= Interfaz ================= */
   const estado = (t, mal) => { const e = $("#rEstado"); e.textContent = t || ""; e.className = "nota-banco" + (mal ? " mal" : ""); };
   const asignaturasMarcadas = () => [...document.querySelectorAll("#rAsig input:checked")].map(i => i.value);
-  const buscarAlumno = id => (window.JL ? JL.alumnos() : []).find(a => a.id === id) || null;
+  const listaAl = () => (window.JL && typeof JL.alumnos === "function") ? JL.alumnos() : [];
+  const listaGr = () => (window.JL && typeof JL.grupos === "function") ? JL.grupos() : [];
+  const buscarAlumno = id => listaAl().find(a => a.id === id) || null;
 
   function pintarAsignaturas() {
     const lista = (C.MATERIAS && C.MATERIAS.length ? C.MATERIAS : ["Lectura"]).slice();
@@ -87,7 +89,7 @@
     $("#rAsig").innerHTML = lista.map(m => `<label class="chk-chip"><input type="checkbox" value="${esc(m)}" ${m === cur || (!cur && m === lista[0]) ? "checked" : ""}> ${esc(m)}</label>`).join("");
   }
   function pintarAlumnos(filtro) {
-    const todos = window.JL ? JL.alumnos() : [], gs = window.JL ? JL.grupos() : [];
+    const todos = listaAl(), gs = listaGr();
     const f = norm(filtro || "");
     const sel = $("#rAlumno"), prev = sel.value;
     let h = `<option value="">— Elige al alumno —</option>`, n = 0;
@@ -98,7 +100,7 @@
     });
     sel.innerHTML = h; if (prev && buscarAlumno(prev) && sel.querySelector(`option[value="${prev}"]`)) sel.value = prev;
     if (f && n === 1) { sel.selectedIndex = [...sel.options].findIndex(o => o.value); elegir(); }
-    $("#rAyudaAl").textContent = todos.length ? "" : "Aún no hay alumnos cargados (corre supabase_completo.sql).";
+    $("#rAyudaAl").textContent = todos.length ? "" : (window.JL && typeof JL.alumnos !== "function" ? "lista.js está desactualizado: reemplázalo por el nuevo." : "Cargando alumnos… (si no aparecen, corre supabase_completo.sql).");
   }
   function elegir() {
     alumno = buscarAlumno($("#rAlumno").value);
@@ -218,7 +220,7 @@
     const resto = t.replace(/^.*\breporte\b/, "").replace(/\b(de|del)\s+(lectura|desempeno|informatica|emhra|alumno|alumna)\b/g, " ");
     const tokens = new Set(norm(resto).split(" ").filter(Boolean));
     const cl = (ctx.getClase && ctx.getClase()) || {}, grupoCur = (cl.grado || "") + (cl.grupo || "");
-    const cands = (window.JL ? JL.alumnos() : []).map(a => ({ a, s: puntuar(a, tokens, norm(grupoCur) ? grupoCur : "") })).filter(x => x.s >= 1).sort((x, y) => y.s - x.s);
+    const cands = listaAl().map(a => ({ a, s: puntuar(a, tokens, norm(grupoCur) ? grupoCur : "") })).filter(x => x.s >= 1).sort((x, y) => y.s - x.s);
     abrirPanel();
     nuevo();
     if (!cands.length) { estado("No entendí el nombre del alumno. Elígelo en la lista o díctalo de nuevo.", true); return true; }
@@ -238,7 +240,7 @@
   /* ---------- Arranque ---------- */
   R.init = c => {
     ctx = c; const raiz = $("#panelReporte"); if (!raiz) return;
-    pintarAjustes(); pintarAsignaturas(); pintarAlumnos("");
+    // 1) Primero se enlazan los botones (así funcionan aunque otra parte falle)
     $("#rAjBtn").onclick = () => { $("#rAjustes").hidden = !$("#rAjustes").hidden; };
     $("#rProv").onchange = () => { IA.guardar({ proveedor: $("#rProv").value, modelo_gemini: "" }); pintarAjustes(); };
     $("#rGuardar").onclick = () => { guardarAjustes(); ctx.toast("Ajustes guardados en este navegador"); };
@@ -252,9 +254,12 @@
     $("#rMic").onclick = () => dictando ? pararDictado() : iniciarDictado();
     $("#rGenerar").onclick = generar; $("#rDescargar").onclick = descargar; $("#rNuevo").onclick = nuevo;
     const ch = $("#chReporte"); if (ch) ch.onclick = abrirPanel;
-    if (window.JL && JL.registrarComando) JL.registrarComando(comandoReporte);
+    // 2) Después se llenan los datos; cualquier error se muestra en el panel
+    const seguro = (f) => { try { f(); } catch (e) { console.error(e); estado("Error al preparar el panel: " + e.message, true); } };
+    seguro(pintarAjustes); seguro(pintarAsignaturas); seguro(() => pintarAlumnos(""));
     if (!IA.listo()) estado("Para empezar, abre ⚙ Conectar IA y pega tu clave de Gemini.");
   };
+  R.recargarAlumnos = () => { if (!ctx) return; try { pintarAlumnos($("#rFiltro").value); if (!R._cmd && window.JL && typeof JL.registrarComando === "function") { R._cmd = true; JL.registrarComando(comandoReporte); } } catch (e) { console.error(e); estado("Error: " + e.message, true); } };
   R.recargarAsignaturas = () => { if (ctx) pintarAsignaturas(); };
   R._t = { gradoGrupo, nombrePila, comandoReporte, norm };
 })();

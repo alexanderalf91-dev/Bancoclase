@@ -62,7 +62,7 @@
 
       <details class="panel" id="panelReporte">
         <summary><h3>📝 Reporte de desempeño</h3></summary>
-        <div class="fila-btn"><button class="btn" id="rAjBtn" type="button">⚙ Conectar IA</button><button class="btn" id="rNuevo" type="button">🆕 Nuevo reporte</button></div>
+        <div class="fila-btn"><button class="btn" id="rAjBtn" type="button" onclick="var a=document.getElementById('rAjustes');a.hidden=!a.hidden">⚙ Conectar IA</button><button class="btn" id="rNuevo" type="button">🆕 Nuevo reporte</button></div>
         <div id="rAjustes" class="r-aj" hidden>
           <select id="rProv" class="campo"><option value="gemini">Gemini (Google)</option><option value="claude">Claude (Anthropic)</option></select>
           <input id="rKey" class="campo" type="password" placeholder="Pega aquí tu clave de la IA" autocomplete="off">
@@ -379,22 +379,34 @@
 
   /* ---------- Selector de grupo (grupos reales del banco) ---------- */
   let gruposBanco = [];
-  function elegirGrupo(g) {                       // g = nombre del grupo, o "" para "Otro (sin banco)"
+  const gruposAula = () => (window.JL && typeof JL.grupos === "function") ? JL.grupos() : [];
+  const nG = x => J.norm(String(x || "").replace(/°/g, ""));
+  const conBanco = g => gruposBanco.some(b => nG(b) === nG(g.grado) + nG(g.grupo) || nG(b) === nG(g.grupo));
+  function elegirGrupo(g, grado) {                // g = nombre del grupo; "" = escribir otro grupo
     const otro = $("#otroGrupo");
-    if (g) { otro.hidden = true; clase.grupo = g; clase.grado = ""; }
+    if (g) { otro.hidden = true; clase.grupo = g; clase.grado = grado || ""; }
     else { otro.hidden = false; }
     document.querySelectorAll("[data-campo=grupo],[data-campo=grado]").forEach(i => i.value = clase[i.dataset.campo] || "");
     $("#aulaTxt").textContent = `Aula ${clase.grado || ""}${clase.grupo || ""} // ${C.NIVEL_EDUCATIVO}`;
+    if (g && window.JL && JL.seleccionar) JL.seleccionar(clase.grado, clase.grupo);   // el pase de lista sigue al grupo de la clase
     guardarClase();
   }
   function pintarSelGrupo() {
     const sel = $("#selGrupo"), k = J.norm((clase.grado || "") + (clase.grupo || "")), k2 = J.norm(clase.grupo);
-    const actual = gruposBanco.find(g => J.norm(g) === k || J.norm(g) === k2);
-    sel.innerHTML = gruposBanco.map(g => `<option value="${J.esc(g)}">${J.esc(g)}</option>`).join("") + `<option value="">Otro grupo (sin banco)</option>`;
-    sel.value = actual || "";
-    $("#otroGrupo").hidden = !!actual;
+    const otros = gruposAula().filter(g => !conBanco(g));
+    sel.innerHTML = (gruposBanco.length ? `<optgroup label="Grupos del banco de clase">${gruposBanco.map(g => `<option value="${J.esc(g)}">${J.esc(g)}</option>`).join("")}</optgroup>` : "")
+      + (otros.length ? `<optgroup label="Otros grupos de tus listas">${otros.map(g => `<option value="jg:${J.esc(g.k)}">${J.esc(g.grado + " " + g.grupo)}</option>`).join("")}</optgroup>` : "")
+      + `<option value="">Otro grupo (escribir grado y grupo)</option>`;
+    const banco = gruposBanco.find(g => J.norm(g) === k || J.norm(g) === k2);
+    const lista = otros.find(g => nG(g.grado) === nG(clase.grado) && nG(g.grupo) === nG(clase.grupo));
+    sel.value = banco || (lista ? "jg:" + lista.k : "");
+    $("#otroGrupo").hidden = !!(banco || lista);
   }
-  $("#selGrupo").onchange = e => elegirGrupo(e.target.value);
+  $("#selGrupo").onchange = e => {
+    const v = e.target.value;
+    if (v.startsWith("jg:")) { const g = gruposAula().find(x => x.k === v.slice(3)); if (g) elegirGrupo(g.grupo, g.grado); }
+    else elegirGrupo(v);
+  };
 
   /* ---------- Tareas: todo editable (título, detalle, fecha), marcar hecha y borrar ---------- */
   async function pintarTareas(forzar) {
@@ -459,7 +471,7 @@
 
   /* ---------- Aviso si falta algún archivo en GitHub ---------- */
   window.addEventListener("load", () => setTimeout(() => {
-    const falta = [["JL", "lista.js"], ["IA", "ia.js"], ["REP", "reportes.js"], ["RELOJ", "reloj.js"]].filter(([n]) => !window[n]).map(x => x[1]);
+    const falta = [["JL", "lista.js"], ["JLv", "lista.js (versión vieja)"], ["IA", "ia.js"], ["REP", "reportes.js"], ["RELOJ", "reloj.js"]].filter(([n]) => n === "JLv" ? (window.JL && !window.JL.version) : !window[n]).map(x => x[1]);
     if (falta.length) { const b = document.createElement("div"); b.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:99;background:#7a1f1f;color:#fff;padding:8px 12px;font:600 .9rem system-ui;text-align:center"; b.textContent = "⚠ Faltan archivos en tu carpeta jason/ de GitHub: " + falta.join(", ") + ". Súbelos y recarga con Ctrl + Shift + R."; document.body.appendChild(b); }
   }, 800));
 
@@ -478,8 +490,10 @@
     const seguro = (nombre, f) => { try { return f(); } catch (e) { console.error(nombre, e); } };
     if (window.RELOJ) seguro("reloj", () => RELOJ.initMaestro({ ignorarAudio: ms => { ignorarHasta = Math.max(ignorarHasta, Date.now() + ms); } }));
     const ctxR = { toast, publicar, getMateria: () => clase.materia || "", getClase: () => clase };
-    const iniReporte = () => { if (window.REP && window.IA) seguro("reportes", () => REP.init(ctxR)); };
-    if (window.JL) { const pr = seguro("lista", () => JL.init(ctxR)); Promise.resolve(pr).then(iniReporte, iniReporte); } else iniReporte();
+    // El reporte se prepara de inmediato (sus botones no dependen del pase de lista); los alumnos se cargan cuando la lista termina
+    if (window.REP && window.IA) seguro("reportes", () => REP.init(ctxR));
+    const despuesLista = () => { seguro("alumnos-reporte", () => window.REP && REP.recargarAlumnos && REP.recargarAlumnos()); seguro("selector-grupo", pintarSelGrupo); seguro("grupo-lista", () => window.JL && JL.seleccionar && JL.seleccionar(clase.grado, clase.grupo)); };
+    if (window.JL) { const pr = seguro("lista", () => JL.init(ctxR)); Promise.resolve(pr).then(despuesLista, despuesLista); } else despuesLista();
     J.iniciarOnda($("#ondaL"), () => nivelPct); J.iniciarOnda($("#ondaR"), () => nivelPct);
     J.suscribir("jason_tareas", () => pintarTareas());
     setInterval(() => { if (!micActivo) publicar(); }, 2000);   // latido aunque el micrófono esté apagado
