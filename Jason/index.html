@@ -134,7 +134,7 @@
   async function init() {
     recibir(await J.cargarEstado()); pintar();
     await pintarClase(); pintarTareas(); J.iniciarBanco($("#banco"), () => claseActual);
-    RELOJ.initPublico({ getClase: () => claseActual, hayBanco: () => est.mostrar_banco && !$("#panelBanco").classList.contains("sin-banco") });
+    if (window.RELOJ) try { RELOJ.initPublico({ getClase: () => claseActual, hayBanco: () => est.mostrar_banco && !$("#panelBanco").classList.contains("sin-banco") }); } catch (e) { console.error("reloj", e); }
     J.suscribir("jason_estado", p => { if (p.new && p.new.aula === J.AULA) recibir(p.new); });
     J.suscribir("jason_clase", pintarClase);
     J.suscribir("jason_tareas", pintarTareas);

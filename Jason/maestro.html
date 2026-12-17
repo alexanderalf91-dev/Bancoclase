@@ -456,6 +456,13 @@
   }
   $("#btnProbar").onclick = probarConexion;
 
+
+  /* ---------- Aviso si falta algún archivo en GitHub ---------- */
+  window.addEventListener("load", () => setTimeout(() => {
+    const falta = [["JL", "lista.js"], ["IA", "ia.js"], ["REP", "reportes.js"], ["RELOJ", "reloj.js"]].filter(([n]) => !window[n]).map(x => x[1]);
+    if (falta.length) { const b = document.createElement("div"); b.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:99;background:#7a1f1f;color:#fff;padding:8px 12px;font:600 .9rem system-ui;text-align:center"; b.textContent = "⚠ Faltan archivos en tu carpeta jason/ de GitHub: " + falta.join(", ") + ". Súbelos y recarga con Ctrl + Shift + R."; document.body.appendChild(b); }
+  }, 800));
+
   /* ---------- Arranque ---------- */
   let arrancado = false;
   async function arrancar() {
@@ -467,9 +474,12 @@
       $("#bancoInfo").textContent = n ? `Grupo ${cl.grado || ""}${cl.grupo || ""}: ${n} alumnos en el banco` : `Grupo ${cl.grado || ""}${cl.grupo || ""}: sin banco de clase (la pantalla pública no mostrará nada)`;
       if (!n) $("#banco").innerHTML = "";
     });
-    RELOJ.initMaestro({ ignorarAudio: ms => { ignorarHasta = Math.max(ignorarHasta, Date.now() + ms); } });
+    // Cada módulo arranca por separado: si a uno le falta un archivo, los demás siguen funcionando
+    const seguro = (nombre, f) => { try { return f(); } catch (e) { console.error(nombre, e); } };
+    if (window.RELOJ) seguro("reloj", () => RELOJ.initMaestro({ ignorarAudio: ms => { ignorarHasta = Math.max(ignorarHasta, Date.now() + ms); } }));
     const ctxR = { toast, publicar, getMateria: () => clase.materia || "", getClase: () => clase };
-    JL.init(ctxR).then(() => REP.init(ctxR), () => REP.init(ctxR));
+    const iniReporte = () => { if (window.REP && window.IA) seguro("reportes", () => REP.init(ctxR)); };
+    if (window.JL) { const pr = seguro("lista", () => JL.init(ctxR)); Promise.resolve(pr).then(iniReporte, iniReporte); } else iniReporte();
     J.iniciarOnda($("#ondaL"), () => nivelPct); J.iniciarOnda($("#ondaR"), () => nivelPct);
     J.suscribir("jason_tareas", () => pintarTareas());
     setInterval(() => { if (!micActivo) publicar(); }, 2000);   // latido aunque el micrófono esté apagado
