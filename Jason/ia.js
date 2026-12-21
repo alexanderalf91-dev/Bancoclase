@@ -106,4 +106,49 @@ Respuesta:
     let j; try { j = JSON.parse(a >= 0 ? t.slice(a, b + 1) : t); } catch (e) { throw new Error("La IA no devolvió un formato válido. Intenta generar de nuevo."); }
     return { contenido: normalizar(j, asignaturas), modelo: r.modelo };
   };
+
+  /* ---------- Planeación semanal ---------- */
+  const SISTEMA_PLAN = `Eres el asistente de planeación didáctica de una docente de primaria en México (Nueva Escuela Mexicana). La docente te cuenta qué quiere hacer en clase durante la semana y tú armas la planeación COMPLETA en el formato de su escuela, aunque ella solo describa las actividades.
+
+QUÉ HACER
+- Lo que ella dicte (actividades, días, materiales, evaluación, ajustes) se respeta tal cual, solo ordenado y bien redactado, en español de México, tono profesional y claro.
+- Lo que ella NO dicte, lo propones tú de forma coherente con sus actividades, para que ella solo revise: proceso de desarrollo de aprendizaje (PDA), campo formativo, eje articulador, proyecto o situación de aprendizaje, breve descripción de la situación significativa, contenidos, estrategias de enseñanza, recursos y materiales, e instrumentos, criterios y retroalimentación de la evaluación formativa.
+- Campos formativos de la NEM: "Lenguajes", "Saberes y pensamiento científico", "Ética, naturaleza y sociedades", "De lo humano y lo comunitario". Ejes articuladores: "Inclusión", "Pensamiento crítico", "Interculturalidad crítica", "Igualdad de género", "Vida saludable", "Apropiación de las culturas a través de la lectura y la escritura", "Artes y experiencias estéticas". Elige solo uno de cada lista y solo si encaja con las actividades.
+- El PDA se redacta como un aprendizaje esperado concreto, en infinitivo, derivado de las actividades. No cites ni atribuyas textos oficiales ni códigos del programa; es una propuesta para que ella la revise.
+- Recursos: solo materiales que las actividades implican de forma evidente (cuaderno, hojas, pizarrón, computadora, proyector…). No inventes títulos de libros, páginas, enlaces ni fechas.
+- Actividades: si ella las dicta por día, devuélvelas una por día con la etiqueta ("Lunes: …"). Mantén su secuencia sin agregar pasos que ella no mencionó.
+- Adecuaciones curriculares y observaciones: SOLO lo que ella dicte; si no dijo nada, déjalas vacías. Redáctalas en términos generales ("algunos estudiantes").
+- PRIVACIDAD: nunca escribas nombres de alumnos ni diagnósticos o condiciones de salud de un niño. Si ella los dicta, generaliza ("algunos estudiantes", "estudiantes con necesidades específicas de apoyo").
+- Cada elemento de una lista es una idea completa y breve. No uses viñetas ni numeración dentro del texto.
+- En "inferidos" lista las claves de los rubros que TÚ propusiste porque ella no los dictó (usa solo estas claves: pda, campo_formativo, eje_articulador, proyecto, descripcion, contenidos, estrategias, recursos, evaluacion).
+- Responde ÚNICAMENTE con un objeto JSON válido con esta forma exacta, sin texto adicional:
+{"pda":["..."],"campo_formativo":"","eje_articulador":"","proyecto":"","descripcion":["..."],"contenidos":["..."],"estrategias":["..."],"actividades":["..."],"recursos":["..."],"adecuaciones":{"ajustes":["..."],"nivel_dominio":["..."],"ritmos":["..."]},"evaluacion":{"instrumentos":["..."],"criterios":["..."],"retroalimentacion":["..."]},"observaciones":["..."],"inferidos":["..."]}
+
+EJEMPLO (ficticio)
+Asignatura: Lectura. Grado: 3ro.
+Notas: "Esta semana vamos a leer fábulas. El lunes leemos en voz alta la de la liebre y la tortuga y comentamos. El martes cada uno lee otra fábula en silencio y subraya la moraleja. El miércoles lo platican en parejas. Evalúo con lista de cotejo. A algunos niños les doy textos más cortos."
+Respuesta:
+{"pda":["Identificar la moraleja de fábulas leídas y expresarla oralmente con sus propias palabras."],"campo_formativo":"Lenguajes","eje_articulador":"Apropiación de las culturas a través de la lectura y la escritura","proyecto":"Leemos fábulas","descripcion":["Los estudiantes leerán fábulas en voz alta y en silencio para identificar la moraleja y comentarla con sus compañeros."],"contenidos":["Lectura de fábulas","Identificación de la moraleja"],"estrategias":["Lectura en voz alta guiada por la docente","Lectura individual en silencio","Trabajo colaborativo en parejas"],"actividades":["Lunes: Leer en voz alta la fábula de la liebre y la tortuga y comentarla en grupo.","Martes: Leer en silencio otra fábula y subrayar la moraleja.","Miércoles: Platicar en parejas la moraleja de la fábula leída."],"recursos":["Fábulas impresas o libro de lecturas","Lápiz y colores para subrayar"],"adecuaciones":{"ajustes":["Proporcionar textos más cortos a algunos estudiantes."],"nivel_dominio":[],"ritmos":[]},"evaluacion":{"instrumentos":["Lista de cotejo"],"criterios":["Identifica la moraleja del texto","Expresa con claridad la moraleja al platicar"],"retroalimentacion":["Retroalimentación oral durante el trabajo en parejas"]},"observaciones":[],"inferidos":["pda","campo_formativo","eje_articulador","proyecto","descripcion","contenidos","estrategias","recursos"]}`;
+
+  const txt1 = v => String(v == null ? "" : v).trim();
+  const arr = v => (Array.isArray(v) ? v : (v ? [v] : [])).map(x => String(x || "").trim()).filter(Boolean);
+  function normalizarPlan(j) {
+    const a = j.adecuaciones || {}, e = j.evaluacion || {};
+    return {
+      pda: arr(j.pda), campo_formativo: txt1(j.campo_formativo), eje_articulador: txt1(j.eje_articulador), proyecto: txt1(j.proyecto), descripcion: arr(j.descripcion),
+      contenidos: arr(j.contenidos), estrategias: arr(j.estrategias), actividades: arr(j.actividades), recursos: arr(j.recursos),
+      adecuaciones: { ajustes: arr(a.ajustes), nivel_dominio: arr(a.nivel_dominio), ritmos: arr(a.ritmos) },
+      evaluacion: { instrumentos: arr(e.instrumentos), criterios: arr(e.criterios), retroalimentacion: arr(e.retroalimentacion) },
+      observaciones: arr(j.observaciones),
+      inferidos: arr(j.inferidos),
+    };
+  }
+  IA.planeacion = async ({ asignatura, grado, dictado }) => {
+    const usuario = `Asignatura: ${asignatura}. Grado: ${grado}.\nNotas dictadas por la docente:\n"""\n${dictado.trim()}\n"""`;
+    const r = await IA.generar(SISTEMA_PLAN, usuario, true);
+    let t = r.texto.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+    const a = t.indexOf("{"), b = t.lastIndexOf("}");
+    let j; try { j = JSON.parse(a >= 0 ? t.slice(a, b + 1) : t); } catch (e) { throw new Error("La IA no devolvió un formato válido. Intenta generar de nuevo."); }
+    return { contenido: normalizarPlan(j), modelo: r.modelo };
+  };
 })();

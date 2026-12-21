@@ -117,6 +117,7 @@
     if (reanudar && window.JL && JL.reanudarComandos) JL.reanudarComandos();
   }
   function iniciarDictado() {
+    if (window.PLAN && PLAN.detener) PLAN.detener();
     if (!SR) { ctx.toast("Este navegador no entiende voz: usa Chrome o Edge (o escribe el texto)"); return; }
     if (dictando) return;
     if (window.JL) JL.pausarComandos();                 // solo puede escuchar un reconocedor a la vez
@@ -206,7 +207,7 @@
       ? `Clave de Claude: <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (cuenta de API con saldo).`
       : `Clave de Gemini: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (inicia sesión con tu cuenta de Google).`;
   }
-  function guardarAjustes() { IA.guardar({ proveedor: $("#rProv").value, key: $("#rKey").value.trim(), modelo_gemini: "" }); guardarDoc($("#rDoc").value.trim()); pintarAjustes(); }
+  function guardarAjustes() { IA.guardar({ proveedor: $("#rProv").value, key: $("#rKey").value.trim(), modelo_gemini: "" }); guardarDoc($("#rDoc").value.trim()); pintarAjustes();  if (window.PLAN && PLAN.pintarIA) PLAN.pintarIA(); }
 
   /* ---------- Comando de voz: "Jason, vamos a hacer un reporte de lectura de Leonardo Nava" ---------- */
   function puntuar(a, tokens, grupoCur) {
@@ -260,6 +261,7 @@
     if (!IA.listo()) estado("Para empezar, abre ⚙ Conectar IA y pega tu clave de Gemini.");
   };
   R.recargarAlumnos = () => { if (!ctx) return; try { pintarAlumnos($("#rFiltro").value); if (!R._cmd && window.JL && typeof JL.registrarComando === "function") { R._cmd = true; JL.registrarComando(comandoReporte); } } catch (e) { console.error(e); estado("Error: " + e.message, true); } };
+  R.detener = () => { if (dictando) pararDictado(); };
   R.recargarAsignaturas = () => { if (ctx) pintarAsignaturas(); };
   R._t = { gradoGrupo, nombrePila, comandoReporte, norm };
 })();
