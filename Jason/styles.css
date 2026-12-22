@@ -289,3 +289,22 @@ body.publica .centro{min-height:0;overflow:hidden}
 
 .r-editor .sugerido{border-left:3px solid #ffd23f!important;background:rgba(255,210,63,.06)}
 #pConectar[hidden]{display:none}
+
+/* ===== Semáforo de mi batería social ===== */
+.panel-bat[hidden]{display:none!important}
+.centro .panel-bat{width:96%;display:flex;gap:12px;align-items:center;padding:8px 12px;margin-top:8px;flex:0 0 auto;text-align:left}
+.panel-bat img{width:clamp(64px,11vh,104px);aspect-ratio:1;object-fit:cover;border-radius:14px;flex:0 0 auto;box-shadow:0 0 14px var(--glow)}
+.bat-cuerpo{flex:1;min-width:0}
+.panel-bat h3{margin:0 0 4px;font-size:.8rem}
+.bat-escala{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:4px}
+.bat-escala i{font-style:normal;text-align:center;font-size:1.05rem;line-height:1.5;border-radius:8px;opacity:.45;filter:saturate(.6);transition:.3s}
+.bat-escala i:nth-child(1){background:#c62828}.bat-escala i:nth-child(2){background:#ef6c00}.bat-escala i:nth-child(3){background:#f9c80e}.bat-escala i:nth-child(4){background:#7cb342}.bat-escala i:nth-child(5){background:#2e9e4f}
+.bat-escala i.on{opacity:1;filter:none;transform:scale(1.18);box-shadow:0 0 10px #fff9;outline:2px solid #fff}
+.bat-nivel{font-weight:800;font-size:1.05rem}
+.bat-texto{font-size:.95rem;line-height:1.2}
+.panel-bat[data-n="1"] .bat-nivel{color:#ff6b6b}.panel-bat[data-n="2"] .bat-nivel{color:#ffa94d}.panel-bat[data-n="3"] .bat-nivel{color:#ffe066}.panel-bat[data-n="4"] .bat-nivel{color:#a9e34b}.panel-bat[data-n="5"] .bat-nivel{color:#51e08a}
+.bat-botones{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:4px 0}
+.bat-botones .btn{padding:6px 2px;font-size:.78rem}
+.batBtn.sel{outline:3px solid #fff;box-shadow:0 0 12px #fff8}
+body.publica .centro:has(.panel-bat:not([hidden])) .dino-wrap{width:min(100%,400px,32vh)}
+@media (max-height:800px){.panel-bat img{width:56px}.bat-escala i{font-size:.9rem}.panel-bat h3{display:none}.bat-texto{font-size:.85rem}}

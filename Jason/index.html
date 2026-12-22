@@ -6,7 +6,7 @@
 <title>JASON — Aula</title>
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="publica">
 <div id="app" data-estado="calmo">
 
   <header class="top">
@@ -28,7 +28,13 @@
         </div>
         <div class="monedas-meta" id="monedasMeta" hidden></div>
       </section>
-      <section class="panel">
+      <section class="panel panel-meta" id="panelMeta" hidden>
+        <h3 id="metaTit">Meta del grupo</h3>
+        <div class="meta-texto" id="metaTextoP"></div>
+        <div id="metaBarraBox" hidden><div class="reloj-barra"><i id="metaBarra"></i></div><div class="meta-cuenta" id="metaCuentaP"></div></div>
+        <div class="monedas-meta" id="metaMonedasP" hidden></div>
+      </section>
+      <section class="panel" id="panelSem">
         <h3>Semáforo del aula</h3>
         <div id="reglaGrande" style="font-size:1.15rem;font-weight:700"></div>
       </section>
@@ -40,6 +46,10 @@
 
     <!-- Centro: Jason -->
     <div class="centro">
+      <section class="panel panel-frase" id="panelFrase" hidden>
+        <h3>Frase del día</h3>
+        <div class="frase-texto" id="fraseTexto"></div>
+      </section>
       <h1>¡Hola! Soy Jason</h1>
       <p class="sub"></p>
       <div class="lista-banner" id="listaBanner" hidden>
@@ -50,6 +60,15 @@
       </div>
       <div class="dino-wrap" id="dino"></div>
       <div class="mensaje"></div>
+      <section class="panel panel-bat" id="panelBat" hidden>
+        <img id="batImg" alt="" src="img/bateria.webp">
+        <div class="bat-cuerpo">
+          <h3>El semáforo de mi batería social</h3>
+          <div class="bat-escala" id="batEscala"><i data-n="1">😫</i><i data-n="2">😟</i><i data-n="3">😐</i><i data-n="4">🙂</i><i data-n="5">😄</i></div>
+          <div class="bat-nivel" id="batNivel"></div>
+          <div class="bat-texto" id="batTexto"></div>
+        </div>
+      </section>
       <div class="onda-fila"><div class="onda" id="ondaL"></div><div class="onda" id="ondaR"></div></div>
     </div>
 
@@ -68,6 +87,7 @@
 <script src="config.js"></script>
 <script src="jason-core.js"></script>
 <script src="reloj.js"></script>
+<script src="dia.js"></script>
 <script>
 (() => {
   const { C, J: _ , $ } = { C: J.C, J, $: J.$ };
@@ -135,6 +155,7 @@
     recibir(await J.cargarEstado()); pintar();
     await pintarClase(); pintarTareas(); J.iniciarBanco($("#banco"), () => claseActual);
     if (window.RELOJ) try { RELOJ.initPublico({ getClase: () => claseActual, hayBanco: () => est.mostrar_banco && !$("#panelBanco").classList.contains("sin-banco") }); } catch (e) { console.error("reloj", e); }
+    if (window.DIA) try { DIA.initPublico({ hayBanco: () => est.mostrar_banco && !$("#panelBanco").classList.contains("sin-banco") }); } catch (e) { console.error("dia", e); }
     J.suscribir("jason_estado", p => { if (p.new && p.new.aula === J.AULA) recibir(p.new); });
     J.suscribir("jason_clase", pintarClase);
     J.suscribir("jason_tareas", pintarTareas);

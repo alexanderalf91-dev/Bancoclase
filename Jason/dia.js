@@ -11,6 +11,16 @@
   const lograda = r => !!r && !!(r.meta_texto || "").trim() && (r.meta_lograda || (r.meta_total > 0 && r.meta_actual >= r.meta_total));
   const ajustar = (el, max, min) => { let f = max; el.style.fontSize = f + "px"; while (f > min && el.scrollHeight > el.clientHeight + 1) { f -= 2; el.style.fontSize = f + "px"; } };
 
+  const BAT = [
+    null,
+    { n: "Batería agotada", f: "😫", t: "Necesito silencio y un momento de calma." },
+    { n: "Batería baja", f: "😟", t: "Estoy cansado, ayúdame a mantener el orden." },
+    { n: "Recargando energía", f: "😐", t: "Necesito trabajar tranquilamente." },
+    { n: "Batería estable", f: "🙂", t: "Estoy bien, podemos trabajar." },
+    { n: "Batería al máximo", f: "😄", t: "¡Estoy listo para aprender, jugar y crear!" }
+  ];
+  D.BAT = BAT;
+
   /* ============================ MAESTRO ============================ */
   D.initMaestro = ctx => {
     let r = { ...vacio }, debT;
@@ -38,9 +48,17 @@
     $("#metaLograda").onclick = () => { leer(); if (lograda(r)) { r.meta_lograda = false; if (r.meta_total > 0 && r.meta_actual >= r.meta_total) r.meta_actual = Math.max(0, r.meta_total - 1); } else r.meta_lograda = true; pintar(); guardar(); };
     $("#metaQuitar").onclick = () => { r = { ...r, meta_texto: "", meta_monedas: null, meta_total: 0, meta_actual: 0, meta_lograda: false }; $("#metaTexto").value = ""; $("#metaMonedas").value = ""; $("#metaTotal").value = ""; pintar(); guardar(); };
     $("#fraseQuitar").onclick = () => { r.frase = ""; $("#diaFrase").value = ""; guardar(); };
+    const batPintar = n => document.querySelectorAll(".batBtn").forEach(b => b.classList.toggle("sel", +b.dataset.n === n));
+    const batGuardar = async n => {
+      batPintar(n);
+      const { error } = await sb.from("jason_dia").upsert({ aula: J.AULA, bateria: n, actualizado: new Date().toISOString() });
+      msg(error ? (/bateria|column/i.test(error.message) ? "Falta correr supabase_bateria.sql en Supabase." : "No se guardó: " + error.message) : "");
+    };
+    document.querySelectorAll(".batBtn").forEach(b => b.onclick = () => batGuardar(+b.dataset.n));
+    if ($("#batQuitar")) $("#batQuitar").onclick = () => batGuardar(0);
     D.cargar().then(d => {
       if (d && d._error) { msg("Falta correr supabase_dia.sql en Supabase."); return; }
-      if (d) { r = { ...vacio, ...d }; delete r.aula; delete r.actualizado; $("#diaFrase").value = r.frase; $("#metaTexto").value = r.meta_texto; $("#metaMonedas").value = r.meta_monedas == null ? "" : r.meta_monedas; $("#metaTotal").value = r.meta_total || ""; }
+      if (d) { batPintar(d.bateria || 0); r = { ...vacio, ...d }; delete r.aula; delete r.actualizado; delete r.bateria; $("#diaFrase").value = r.frase; $("#metaTexto").value = r.meta_texto; $("#metaMonedas").value = r.meta_monedas == null ? "" : r.meta_monedas; $("#metaTotal").value = r.meta_total || ""; }
       pintar();
     });
     pintar();
@@ -49,10 +67,20 @@
   /* ============================ PÚBLICA ============================ */
   D.initPublico = ctx => {
     let r = null, yaLograda = null;
-    const pM = $("#panelMeta"), pF = $("#panelFrase");
+    const pM = $("#panelMeta"), pF = $("#panelFrase"), pB = $("#panelBat");
+    function pintarBat() {
+      const n = r && r.bateria >= 1 && r.bateria <= 5 ? r.bateria : 0;
+      if (!pB) return;
+      pB.hidden = !n; if (!n) return;
+      pB.dataset.n = n;
+      document.querySelectorAll("#batEscala i").forEach(e => e.classList.toggle("on", +e.dataset.n === n));
+      $("#batNivel").textContent = BAT[n].n; $("#batTexto").textContent = BAT[n].t;
+      const im = $("#batImg"), src = `img/bateria-${n}.webp`;
+      if (im.dataset.n !== String(n)) { im.dataset.n = n; im.onerror = () => { im.onerror = null; im.src = "img/bateria.webp"; }; im.src = src; }
+    }
     function pintar() {
       const meta = r && (r.meta_texto || "").trim(), frase = r && (r.frase || "").trim(), ok = lograda(r);
-      pM.hidden = !meta; pF.hidden = !frase;
+      pM.hidden = !meta; pF.hidden = !frase; pintarBat();
       if (meta) {
         $("#metaTextoP").textContent = r.meta_texto;
         const conBarra = r.meta_total > 0;
