@@ -75,8 +75,13 @@
       pB.dataset.n = n;
       document.querySelectorAll("#batEscala i").forEach(e => e.classList.toggle("on", +e.dataset.n === n));
       $("#batNivel").textContent = BAT[n].n; $("#batTexto").textContent = BAT[n].t;
-      const im = $("#batImg"), src = `img/bateria-${n}.webp`;
-      if (im.dataset.n !== String(n)) { im.dataset.n = n; im.onerror = () => { im.onerror = null; im.src = "img/bateria.webp"; }; im.src = src; }
+      const im = $("#batImg");
+      if (im.dataset.n !== String(n)) {
+        im.dataset.n = n;
+        const ext = ["webp", "png", "jpg", "jpeg", "WEBP", "PNG", "JPG", "JPEG"]; let i = 0;
+        im.onerror = () => { i++; if (i < ext.length) im.src = `img/bateria-${n}.${ext[i]}`; else { im.onerror = null; im.src = "img/bateria.webp"; } };
+        im.src = `img/bateria-${n}.${ext[0]}`;
+      }
     }
     function pintar() {
       const meta = r && (r.meta_texto || "").trim(), frase = r && (r.frase || "").trim(), ok = lograda(r);
